@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 放羊 · 沙盒权限（审核 2.4.5(i)：Mac App Store 的应用必须开沙盒）
+     申请三项：
+     1. 沙盒本身
+     2. 读写「图片」文件夹：分享图保存到 图片/SheepHerd
+     不联网、不读通讯录、不录屏、不用摄像头和麦克风 -->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+    <key>com.apple.security.assets.pictures.read-write</key>
+    <true/>
+    <!-- 🤖 AI 经理人：调用玩家自己配置的大模型接口（只在玩家开启后才联网） -->
+    <key>com.apple.security.network.client</key>
+    <true/>
+</dict>
+</plist>

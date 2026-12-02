@@ -1,0 +1,19 @@
+// 放羊 SheepHerd · Xcode 工程设置（上架前只需要改这个文件）
+// ⚠️ xcconfig 里「//」是注释，所以网址要写成 https:/$()/xxx 这种样子（中间的 $() 会被忽略）
+
+// ⚠️ 开发者团队 ID（10 位，developer.apple.com → Membership）。也可以留空，在 Xcode → Signing & Capabilities 里选 Team
+SH_TEAM_ID =
+
+// ⚠️ Bundle ID：和 App Store Connect 里新建 App 时选的一致
+SH_BUNDLE_ID = com.example.sheepherd
+
+// 版本号（App Store 上显示的）和构建号（每次上传都要比上次大）
+MARKETING_VERSION = 3.0
+CURRENT_PROJECT_VERSION = 20
+
+// ⚠️ 隐私政策、技术支持网址（https）：appstore/privacy.html、support.html 放上网后填在这里
+SH_PRIVACY_URL = https:/$()/example.github.io/sheepherd/privacy.html
+SH_SUPPORT_URL = https:/$()/example.github.io/sheepherd/support.html
+SH_SUPPORT_EMAIL =
+
+SH_COPYRIGHT = © 2026 sunxichun
