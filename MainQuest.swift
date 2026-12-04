@@ -146,7 +146,7 @@ fileprivate func mqText(_ s: String, _ r: NSRect, _ font: NSFont, _ color: NSCol
     ps.alignment = align
     ps.lineBreakMode = wrap ? .byWordWrapping : .byTruncatingTail
     if wrap { ps.lineSpacing = 2 }
-    (s as NSString).draw(in: r, withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: ps])
+    gameAttributedText(s, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: ps]).draw(in: r)
 }
 
 extension Game {
@@ -363,40 +363,63 @@ extension PastureView {
             p.lineWidth = 2.5
             p.stroke()
         }
-        let brown = rgb(0.35, 0.2, 0.05)
+        let brown = PastureUI.ink
         guard let st = g.mainCurrent else {
             drawEmoji("🏁", at: NSPoint(x: r.minX + 16, y: r.maxY - 13), size: 13, flip: false)
             let (a, af, _) = hudFit(lz("这一生的主线走完了"), r.width - 42) { handFont($0) }
             mqText(a, NSRect(x: r.minX + 29, y: r.maxY - 22, width: r.width - 40, height: 18), af, brown)
             let (b, bf, _) = hudFit(lz("点开回顾，或开始新的一生"), r.width - 26, size: 10.5) { gameFont($0, .semibold) }
-            mqText(b, NSRect(x: r.minX + 13, y: r.minY + 8, width: r.width - 26, height: 15), bf, rgb(0.2, 0.13, 0.06))
+            mqText(b, NSRect(x: r.minX + 13, y: r.minY + 8, width: r.width - 26, height: 15), bf, PastureUI.mutedInk)
             return
         }
         let ch = MQ.chapters[st.chapter]
         let steps = g.chapterSteps(st.chapter)
         let k = steps.firstIndex { $0.id == st.id } ?? 0
-        // 第一行：🎯 + 章节名（左）· 步数（右）；第二行：这一步要做的事；最下面一条进度
-        drawEmoji("🎯", at: NSPoint(x: r.minX + 16, y: r.maxY - 13), size: 13, flip: false)
+        let pr = st.progress?(g)
+        let hasBar = (pr?.1 ?? 0) > 0
+        // 三行：① 章节图标 + 「第 N 章 · 名称」+ 右边步数小牌 ② 当前目标 ③ 进度条 + 百分比
+        let padX: CGFloat = 11
+        let row1 = r.maxY - 16                       // 第一行的中线
+        drawEmoji(ch.icon, at: NSPoint(x: r.minX + padX + 7, y: row1), size: 14, flip: false)
+
         let stepS = "\(k + 1)/\(steps.count)"
-        let sf = gameMono(10, .bold)
-        let stepW = (stepS as NSString).size(withAttributes: [.font: sf]).width
-        mqText(stepS, NSRect(x: r.maxX - 12 - stepW - 2, y: r.maxY - 19, width: stepW + 2, height: 14), sf,
-               brown.withAlphaComponent(0.7), align: .right)
-        let titleW = r.width - 29 - 12 - stepW - 8
-        let (ct, cf, _) = hudFit(lz("第{0}章 {1}{2}", st.chapter + 1, ch.icon + "\u{2009}", ch.name), titleW) { handFont($0) }
-        mqText(ct, NSRect(x: r.minX + 29, y: r.maxY - 22, width: titleW, height: 18), cf, brown)
-        let (dt, df, _) = hudFit((ready ? "✅ " : "") + st.title, r.width - 26, size: 10.5) { gameFont($0, .semibold) }
-        mqText(dt, NSRect(x: r.minX + 13, y: r.minY + 9, width: r.width - 26, height: 15), df, rgb(0.2, 0.13, 0.06))
-        if let pr = st.progress?(g), pr.1 > 0 {
-            let bar = NSRect(x: r.minX + 13, y: r.minY + 5, width: r.width - 26, height: 3.5)
-            rgb(0.6, 0.45, 0.25, 0.3).setFill()
-            NSBezierPath(roundedRect: bar, xRadius: 1.75, yRadius: 1.75).fill()
+        let sf = gameMono(9.5, .bold)
+        let stepW = ceil((stepS as NSString).size(withAttributes: [.font: sf]).width) + 10
+        let stepR = NSRect(x: r.maxX - padX - stepW, y: row1 - 7.5, width: stepW, height: 15)
+        PastureUI.mutedInk.withAlphaComponent(0.13).setFill()
+        NSBezierPath(roundedRect: stepR, xRadius: 7.5, yRadius: 7.5).fill()
+        mqText(stepS, NSRect(x: stepR.minX, y: stepR.minY + 1.5, width: stepR.width, height: 13), sf,
+               brown.withAlphaComponent(0.75), align: .center)
+
+        let tx = r.minX + padX + 19
+        let titleW = stepR.minX - 6 - tx
+        let (ct, cf, _) = hudFit(lz("第{0}章 {1}{2}", st.chapter + 1, "", ch.name), titleW, size: 13) { handFont($0) }
+        let th = cf.ascender - cf.descender
+        mqText(ct, NSRect(x: tx, y: row1 - th / 2 - 1, width: titleW, height: th + 2), cf, brown)
+
+        // 当前目标：实现梦想这一步，直接写出选的是哪个梦想
+        var goal = st.title
+        if st.id == "dream", let d = g.dreamDef { goal = d.icon + " " + d.name }
+        let (dt, df, _) = hudFit((ready ? "✅ " : "") + goal, r.width - padX * 2, size: 10.5) { gameFont($0, .semibold) }
+        let dh = df.ascender - df.descender
+        let row2 = hasBar ? r.minY + 20 : r.minY + 13   // 第二行的中线
+        mqText(dt, NSRect(x: r.minX + padX, y: row2 - dh / 2, width: r.width - padX * 2, height: dh + 2), df, PastureUI.mutedInk)
+
+        if let pr = pr, pr.1 > 0 {
             let f = CGFloat(min(1, max(0, pr.0 / pr.1)))
+            let pctS = "\(Int((f * 100).rounded()))%"
+            let pf = gameMono(9, .bold)
+            let pw = ceil((pctS as NSString).size(withAttributes: [.font: pf]).width)
+            let bar = NSRect(x: r.minX + padX, y: r.minY + 7, width: r.width - padX * 2 - pw - 6, height: 4.5)
+            PastureUI.mutedInk.withAlphaComponent(0.2).setFill()
+            NSBezierPath(roundedRect: bar, xRadius: 2.25, yRadius: 2.25).fill()
             if f > 0 {
-                let fr = NSRect(x: bar.minX, y: bar.minY, width: max(3.5, bar.width * f), height: bar.height)
-                NSGradient(colors: [rgb(1, 0.82, 0.3), rgb(0.9, 0.5, 0.1)])?
-                    .draw(in: NSBezierPath(roundedRect: fr, xRadius: 1.75, yRadius: 1.75), angle: 0)
+                let fr = NSRect(x: bar.minX, y: bar.minY, width: max(4.5, bar.width * f), height: bar.height)
+                (ready ? PastureUI.fieldShadow : PastureUI.honey).setFill()
+                NSBezierPath(roundedRect: fr, xRadius: 2.25, yRadius: 2.25).fill()
             }
+            mqText(pctS, NSRect(x: bar.maxX + 4, y: bar.midY - 6.5, width: pw + 2, height: 12), pf,
+                   brown.withAlphaComponent(0.7), align: .right)
         }
     }
 
@@ -406,13 +429,8 @@ extension PastureView {
             ? NSRect(x: base.minX, y: base.minY - base.height - 4, width: base.width, height: base.height)
             : NSRect(x: base.minX - base.width - 4, y: base.minY, width: base.width, height: base.height)
         guideBtnRect = r
-        let c = r.insetBy(dx: 4, dy: 4)
-        rgb(0.55, 0.38, 0.18).setFill()
-        NSBezierPath(ovalIn: c.offsetBy(dx: 0, dy: -2)).fill()
-        let face = NSBezierPath(ovalIn: c)
-        NSGradient(colors: [rgb(1, 0.98, 0.9), rgb(0.93, 0.84, 0.64)])?.draw(in: face, angle: -90)
-        inkStroke(face, inkBrown, 1.8)
-        drawEmoji("📖", at: NSPoint(x: c.midX, y: c.midY), size: 14, flip: false)
+        iconButton("📖", in: r.insetBy(dx: 4, dy: 4), accent: PastureUI.cream,
+                   hover: g.hoverPoint.map(r.contains) ?? false, active: g.tutorialStep != nil)
     }
 
     /// 返回 true 表示点击已被处理
@@ -454,43 +472,42 @@ extension PastureView {
     func drawMainQuest(_ g: Game, t: CGFloat) {
         mainBtnRects = []
         let W = bounds.width, H = bounds.height
-        NSColor(white: 0, alpha: 0.35).setFill()
+        PastureUI.woodShadow.withAlphaComponent(0.42).setFill()
         bounds.fill(using: .sourceOver)
         let cw = min(760, W - 20), ch = H - 14
         let card = NSRect(x: (W - cw) / 2, y: 7, width: cw, height: ch)
         mainCardRect = card
         parchment(card, radius: 14)
-        let brown = rgb(0.35, 0.2, 0.05), ink = NSColor(white: 0.16, alpha: 1), dim = NSColor(white: 0.38, alpha: 1)
-        let green = rgb(0.22, 0.5, 0.15)
+        let ink = PastureUI.ink, dim = PastureUI.mutedInk
+        let green = PastureUI.fieldShadow
 
         let ty = card.maxY - 30
-        mqText(lz("📜 人生主线 · 从放羊娃到财务自由"), NSRect(x: card.minX + 14, y: ty, width: cw * 0.55, height: 22), handFont(16), brown)
+        mqText(lz("📜 人生主线 · 从放羊娃到财务自由"), NSRect(x: card.minX + 14, y: ty, width: cw * 0.55, height: 22), handFont(16), ink)
         let dream = g.dreamDef.map { lz("终点：{0} {1}", $0.icon, $0.name) } ?? lz("终点：还没选梦想")
         mqText(dream, NSRect(x: card.minX + cw * 0.55, y: ty + 3, width: cw * 0.45 - 46, height: 16), gameFont(10.5, .bold), dim, align: .right)
         mainCloseRect = NSRect(x: card.maxX - 32, y: ty, width: 22, height: 22)
-        let cbp = wobblyPath(mainCloseRect, radius: 11, amp: 0.4, seed: 19)
-        rgb(0.85, 0.55, 0.2).setFill()
-        cbp.fill()
-        inkStroke(cbp, inkBrown, 1.6)
-        centered("✕", in: mainCloseRect, size: 12, color: .white)
+        overlayTab("✕", in: mainCloseRect, hover: g.hoverPoint.map(mainCloseRect.contains) ?? false, size: 12)
+        overlayDivider(card, y: ty - 5)
 
         // 左边：8 章
-        let top = ty - 6, bottom = card.minY + 10
+        let top = ty - 10, bottom = card.minY + 10
         let lw = min(230, cw * 0.34)
         let n = MQ.chapters.count
         let rowH = min(24, (top - bottom) / CGFloat(n))
+        let chapters = NSRect(x: card.minX + 12, y: top - CGFloat(n) * rowH, width: lw, height: CGFloat(n) * rowH)
+        PastureUI.paperShadow.withAlphaComponent(0.56).setFill()
+        NSBezierPath(roundedRect: chapters, xRadius: 8, yRadius: 8).fill()
         for (i, c) in MQ.chapters.enumerated() {
             let y = top - CGFloat(i + 1) * rowH
             let rr = NSRect(x: card.minX + 12, y: y + 1, width: lw, height: rowH - 2)
             let cur = i == g.mainChapter, done = i < g.mainChapter
             if cur {
-                let p = wobblyPath(rr, radius: 7, amp: 0.4, seed: i * 7 + 1)
-                rgb(1, 0.8, 0.35, 0.45).setFill()
+                let p = NSBezierPath(roundedRect: rr.insetBy(dx: 3, dy: 0), xRadius: 6, yRadius: 6)
+                PastureUI.honey.withAlphaComponent(0.65).setFill()
                 p.fill()
-                inkStroke(p, brown.withAlphaComponent(0.7), 1.2)
             }
             let mark = done ? "✓" : (cur ? "▶" : "·")
-            let col = done ? green : (cur ? brown : NSColor(white: 0.55, alpha: 1))
+            let col = done ? green : (cur ? ink : dim)
             let fs = min(11.5, rowH * 0.52)
             mqText(lz("{0} 第{1}章 {2} {3}", mark, i + 1, c.icon, c.name), NSRect(x: rr.minX + 6, y: rr.midY - fs * 0.68, width: rr.width - 10, height: fs * 1.4),
                    gameFont(fs, cur ? .heavy : .semibold), col)
@@ -500,7 +517,7 @@ extension PastureView {
         let rx = card.minX + 12 + lw + 14, rw = card.maxX - 14 - rx
         let btnH: CGFloat = 26, btnY = bottom
         guard let st = g.mainCurrent else {
-            mqText(lz("🏁 这一生的主线走完了"), NSRect(x: rx, y: top - 22, width: rw, height: 20), handFont(15), brown)
+            mqText(lz("🏁 这一生的主线走完了"), NSRect(x: rx, y: top - 22, width: rw, height: 20), handFont(15), ink)
             mqText(lz("回顾这一生的结局，或者留一条家训，开始新的一生。"), NSRect(x: rx, y: top - 60, width: rw, height: 34),
                    gameFont(11), dim, wrap: true)
             let br = NSRect(x: rx, y: btnY, width: 130, height: btnH)
@@ -511,7 +528,7 @@ extension PastureView {
         }
         let c = MQ.chapters[st.chapter]
         var y = top - 18
-        mqText(lz("{0} 第{1}章 · {2}", c.icon, st.chapter + 1, c.name), NSRect(x: rx, y: y, width: rw, height: 19), handFont(14.5), brown)
+        mqText(lz("{0} 第{1}章 · {2}", c.icon, st.chapter + 1, c.name), NSRect(x: rx, y: y, width: rw, height: 19), handFont(14.5), ink)
         let storyH: CGFloat = H > 240 ? 32 : 28
         y -= 2 + storyH
         mqText(lz("「{0}」", c.open), NSRect(x: rx, y: y, width: rw, height: storyH), gameFont(10.5), dim, wrap: true)
@@ -536,7 +553,7 @@ extension PastureView {
             }
             inkBarOutline(bar)
             mqText(g.mainProgressText(st, pr.0, pr.1), NSRect(x: bar.maxX + 8, y: bar.midY - 7, width: 102, height: 14),
-                   gameMono(10.5, .bold), brown)
+                   gameMono(10.5, .bold), ink)
             hintBottom = bar.maxY + 5
         }
         let hintTop = y - 3

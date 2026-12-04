@@ -158,15 +158,17 @@ struct GameState: Codable {
     var soundOn: Bool = true
     var wolfPopUp: Bool = true     // 狼来时牧场浮上来 10 秒
     var showDock: Bool = true      // Dock 里显示图标
-    var winVersion: Int = 0        // 1 = 牧场是普通窗口的版本（老玩家第一次升级时提示一次）
-    var hideBadge: Bool = true     // 牧场藏起来时，屏幕右上角显示小羊图标
-    var badgeSound: Bool = true    // 小图标开始闪时响一声
-    var autoCollapse: Bool = true  // 牧场被别的应用盖住就收成右上角小图标
-    var badgePos: [Double]? = nil  // 小图标被拖到的位置
+    var areaChosen: Bool = false   // 圈过地了（第一次启动会引导圈地）
+    var autoPauseIdle: Bool = true // 走开 10 分钟自动暂停
+    var forcedLoans: Int = 0       // 年终被逼借高利贷的次数
     var feed: [FeedItem] = []      // 📮 动态
     var away: AwayRecord?          // 正在进行的离开记录
     var lastAway: AwayRecord?      // 上次离开的报告
     var hideTips: Int = 0          // 隐藏牧场时提示过几次怎么找回来
+    var hideBadge: Bool = true     // 牧场藏起来时，屏幕右上角显示小羊图标
+    var badgeSound: Bool = true    // 小图标闪的时候响一声
+    var badgePos: [Double]? = nil  // 小图标拖过的位置
+    var autoCollapse: Bool = true  // 被别的应用窗口挡住时，自动收成右上角小图标
     var rulesSeen: Bool? = nil
     // 生涯战绩 & 财富曲线
     var totalLost: Int = 0
@@ -374,15 +376,17 @@ extension GameState {
         soundOn = v(.soundOn, soundOn)
         wolfPopUp = v(.wolfPopUp, wolfPopUp)
         showDock = v(.showDock, showDock)
-        winVersion = v(.winVersion, winVersion)
-        hideBadge = v(.hideBadge, hideBadge)
-        badgeSound = v(.badgeSound, badgeSound)
-        autoCollapse = v(.autoCollapse, autoCollapse)
-        badgePos = v(.badgePos, badgePos)
+        areaChosen = v(.areaChosen, areaChosen)
+        autoPauseIdle = v(.autoPauseIdle, autoPauseIdle)
+        forcedLoans = v(.forcedLoans, forcedLoans)
         feed = v(.feed, feed)
         away = v(.away, away)
         lastAway = v(.lastAway, lastAway)
         hideTips = v(.hideTips, hideTips)
+        hideBadge = v(.hideBadge, hideBadge)
+        badgeSound = v(.badgeSound, badgeSound)
+        autoCollapse = v(.autoCollapse, autoCollapse)
+        badgePos = try? c.decodeIfPresent([Double].self, forKey: .badgePos)
         rulesSeen = try? c.decodeIfPresent(Bool.self, forKey: .rulesSeen)
         totalLost = v(.totalLost, totalLost)
         sold = v(.sold, sold)
@@ -709,6 +713,8 @@ final class Game {
     var onSnapshot: (() -> NSImage?)?
     var onShareMenu: (() -> Void)?
     var settingsOpen = false
+    var alertsOpen = false
+    var openWealthTab: ((Int) -> Void)?
     /// 🤖 AI 经理人在经营（上帝视角：玩家只能看）
     var aiControl = false
     /// 时间流速：AI 评测时可以加快（按现实时间走的倒计时也跟着缩短）
@@ -737,6 +743,7 @@ final class Game {
     var waitNoted = false
     var emergencyYear = -1
     var bizAcc: [String: Double] = [:]
+    var bizIconLift = 0.0
     var bizPayTimer = 0.0
     var priceFlashUntil = Date.distantPast
     var tradeQuiet = false
@@ -829,7 +836,7 @@ final class Game {
     /// 有动画正在播放时满帧刷新，否则半帧率省电
     var isBusy: Bool {
         Date() < fxUntil || wolfActive || !particles.isEmpty || !floats.isEmpty || !leavers.isEmpty || hoverPoint != nil
-            || tutorialStep != nil || rulesOpen || settingsOpen || awayOpen || Date().timeIntervalSince(bannerBorn) < bannerLife
+            || tutorialStep != nil || rulesOpen || settingsOpen || awayOpen || alertsOpen || Date().timeIntervalSince(bannerBorn) < bannerLife
             || critters.contains { $0.kind == .eagle && $0.state >= 1 }
     }
     var adults: [Sheep] { s.sheep.filter { $0.isAdult } }
@@ -924,7 +931,8 @@ final class Game {
             lz("• 右下角按钮：🐣 买小羊、💰 卖大羊、✂️ 剪毛、🌾 草料；Shift+点击 = 买 5 只 / 全部卖掉"),
             lz("• 点羊摸摸它，点毛茸茸的羊剪毛，右键单独卖某只羊，鼠标停在羊身上看身价"),
             lz("• 狼来时画面变红：点狼或按 🐕 赶狼；点蝴蝶、老鼠、老鹰抓住或赶走"),
-            lz("• 牧场是一个普通窗口：按住草地空白处或顶部的 ⠿ 把手就能拖动，点 🙈 藏起来；被别的应用盖住会自动收成右上角的小图标，有危险时小图标会闪；菜单栏 🐑 可以看一眼牧场、置顶、重新圈地、暂停"),
+            lz("• 牧场是一个普通窗口：按住空白处拖动；右下角「🗺 圈地」重新圈地，「⏸ 暂停」暂停；🙈 藏起来"),
+            lz("• 合上电脑、锁屏、睡眠、退出游戏、走开 10 分钟都会自动暂停：狼不来、账单不涨、人生时钟停住；羊照常长大（最多按 8 小时算）"),
         ]
         var lv: [String] = [lz("财富值达到门槛自动升级（只升不降）。羊群上限 = 等级上限和牧场大小里较小的那个。")]
         for (i, L) in levels.enumerated() {
@@ -1103,6 +1111,8 @@ final class Game {
         s.mainVersion = MQ.version
         if keepSettings {
             s.pasture = old.pasture
+            s.areaChosen = old.areaChosen
+            s.autoPauseIdle = old.autoPauseIdle
             s.pinnedOnTop = old.pinnedOnTop
             s.clickThrough = old.clickThrough
             s.watchInterval = old.watchInterval
@@ -1134,7 +1144,7 @@ final class Game {
             newGame(keepSettings: false)
         }
         if s.wealthHistory.isEmpty { recordWealth() }
-        for n in ["Pop", "Glass", "Tink", "Purr", "Hero", "Basso", "Sosumi", "Funk", "Bottle", "Ping", "Submarine"] where Game.sounds[n] == nil {
+        for n in ["Pop", "Glass", "Tink", "Purr", "Hero", "Basso", "Sosumi", "Funk", "Bottle"] where Game.sounds[n] == nil {
             if let snd = NSSound(named: n) { Game.sounds[n] = snd }
         }
     }
@@ -1171,7 +1181,7 @@ final class Game {
             }
             s.breedElapsed = min(s.breedElapsed, r.breedEvery)
         }
-        var msg = lz("你离开了 {0} 分钟，羊儿们又长大了些 🌱", Int(away / 60))
+        var msg = awayMessage(away) + lz("\n羊照常长大、长毛了一些 🌱（最多按 8 小时算）")
         s.born += bornN
         if bornN > 0 { msg += lz("\n期间生了 {0} 只小羊 🐣", bornN) }
         if r.needsHay && s.hay <= 0 { msg += lz("\n不过草料吃光了，快去买草料！") }
@@ -2027,120 +2037,31 @@ final class Game {
 }
 
 // MARK: - 绘制工具
-/// 表情符号先画成位图缓存起来，之后每帧只贴图（比每帧排版文字快很多）
-enum EmojiCache {
-    static var store: [String: NSImage] = [:]
-    static func quant(_ size: CGFloat) -> CGFloat { max(4, (size * 2).rounded() / 2) }
-    static func image(_ e: String, _ size: CGFloat) -> NSImage {
-        let q = quant(size)
-        let key = "\(e)|\(q)"
-        if let im = store[key] { return im }
-        if store.count > 600 { store.removeAll() }
-        let str = e as NSString
-        let sz = str.size(withAttributes: [.font: NSFont.systemFont(ofSize: q)])
-        let pt = NSSize(width: max(1, ceil(sz.width)), height: max(1, ceil(sz.height)))
-        // 按「像素」字号画：emoji 是一组不同大小的位图，字号越大挑到的那一张越清楚
-        let scale = max(3, RenderScale.device * 1.5)
-        let big: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: q * scale)]
-        let pw = Int(ceil(pt.width * scale)), ph = Int(ceil(pt.height * scale))
-        let im = NSImage(size: pt)
-        if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pw, pixelsHigh: ph, bitsPerSample: 8,
-                                      samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                      bytesPerRow: 0, bitsPerPixel: 0) {
-            rep.size = NSSize(width: pw, height: ph)
-            NSGraphicsContext.saveGraphicsState()
-            let ctx = NSGraphicsContext(bitmapImageRep: rep)
-            ctx?.imageInterpolation = .high
-            NSGraphicsContext.current = ctx
-            str.draw(at: .zero, withAttributes: big)
-            NSGraphicsContext.restoreGraphicsState()
-            // 文字行框比 emoji 本身大（上面留了行距、下面留了字母下沿），直接居中会偏上偏左。
-            // 找出真正画了东西的范围，裁掉四周的空白：这样 emoji 的「看起来的中心」就在正中间
-            if let box = EmojiCache.inkBounds(rep), let cg = rep.cgImage?.cropping(to: box) {
-                let cropped = NSBitmapImageRep(cgImage: cg)
-                let size = NSSize(width: box.width / scale, height: box.height / scale)
-                cropped.size = size
-                let out = NSImage(size: size)
-                out.addRepresentation(cropped)
-                store[key] = out
-                return out
-            }
-            rep.size = pt
-            im.addRepresentation(rep)
-        }
-        store[key] = im
-        return im
-    }
-
-    /// 位图里不透明像素的范围（以左上角为原点，和 CGImage 裁剪的坐标一致）
-    static func inkBounds(_ rep: NSBitmapImageRep) -> CGRect? {
-        guard let data = rep.bitmapData, rep.samplesPerPixel == 4, rep.bitsPerSample == 8 else { return nil }
-        let w = rep.pixelsWide, h = rep.pixelsHigh, row = rep.bytesPerRow
-        let alphaFirst = rep.bitmapFormat.contains(.alphaFirst)
-        let ai = alphaFirst ? 0 : 3
-        var minX = w, minY = h, maxX = -1, maxY = -1
-        for y in 0..<h {
-            let base = y * row
-            var x = 0
-            while x < w {
-                if data[base + x * 4 + ai] > 8 {
-                    if x < minX { minX = x }
-                    if x > maxX { maxX = x }
-                    if y < minY { minY = y }
-                    if y > maxY { maxY = y }
-                }
-                x += 1
-            }
-        }
-        guard maxX >= minX, maxY >= minY else { return nil }
-        // 四周各留 1 像素，抗锯齿的边不被切掉
-        let x0 = max(0, minX - 1), y0 = max(0, minY - 1)
-        let x1 = min(w, maxX + 2), y1 = min(h, maxY + 2)
-        return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
-    }
-}
-
-/// 位图缓存的分辨率：取所有屏幕里最高的（接外接屏、换主屏都不会变糊），至少 2 倍
-enum RenderScale {
-    static var device: CGFloat { max(2, NSScreen.screens.map { $0.backingScaleFactor }.max() ?? 2) }
-    /// 小图标、小按钮：再多画一些像素，缩小贴上去边缘更锐利
-    static func forSize(_ s: NSSize) -> CGFloat { s.width * s.height <= 260 * 260 ? device * 1.5 : device }
-
-    /// 屏幕变了（接上 / 拔掉外接屏、窗口挪到别的屏）：缓存全部重画
-    static func clearCaches() {
-        EmojiCache.store.removeAll()
-        UIArt.cache.removeAll()
-        AppArt.avatars.removeAll()
-    }
-}
-
-/// 把一段绘制结果画进位图（高分辨率），之后当图片贴
+/// 缓存静态画面时显式将点坐标映射到 Retina 像素，和当前主屏幕的缩放无关。
 func rasterize(_ size: NSSize, _ body: () -> Bool) -> NSImage {
-    let scale = RenderScale.forSize(size)
-    let pw = max(1, Int(ceil(size.width * scale))), ph = max(1, Int(ceil(size.height * scale)))
     let image = NSImage(size: size)
-    guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pw, pixelsHigh: ph, bitsPerSample: 8,
-                                     samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                     bytesPerRow: 0, bitsPerPixel: 0) else { return image }
-    rep.size = size
+    guard size.width > 0, size.height > 0 else { return image }
+    let pw = Int(ceil(size.width * 2)), ph = Int(ceil(size.height * 2))
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+          let context = CGContext(data: nil, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return image }
+    context.scaleBy(x: CGFloat(pw) / size.width, y: CGFloat(ph) / size.height)
     NSGraphicsContext.saveGraphicsState()
-    let ctx = NSGraphicsContext(bitmapImageRep: rep)
-    ctx?.imageInterpolation = .high
-    ctx?.shouldAntialias = true
-    NSGraphicsContext.current = ctx
-    _ = body()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+    let drawn = body()
     NSGraphicsContext.restoreGraphicsState()
+    guard drawn, let bitmap = context.makeImage() else { return image }
+    let rep = NSBitmapImageRep(cgImage: bitmap)
+    rep.size = size
     image.addRepresentation(rep)
     return image
 }
 
 func drawEmoji(_ e: String, at c: NSPoint, size: CGFloat, flip: Bool, alpha: CGFloat = 1, sx: CGFloat = 1) {
     guard size > 0.5, alpha > 0.01 else { return }
-    let im = EmojiCache.image(e, size)
-    let k = size / EmojiCache.quant(size)
-    let w = im.size.width * k, h = im.size.height * k
+    let half = size / 2
     if !flip && sx == 1 {
-        im.draw(in: NSRect(x: c.x - w / 2, y: c.y - h / 2, width: w, height: h), from: .zero, operation: .sourceOver, fraction: alpha)
+        GameIcons.draw(e, in: NSRect(x: c.x - half, y: c.y - half, width: size, height: size), alpha: alpha)
         return
     }
     NSGraphicsContext.saveGraphicsState()
@@ -2148,7 +2069,7 @@ func drawEmoji(_ e: String, at c: NSPoint, size: CGFloat, flip: Bool, alpha: CGF
     t.translateX(by: c.x, yBy: c.y)
     t.scaleX(by: flip ? -sx : sx, yBy: 1)
     t.concat()
-    im.draw(in: NSRect(x: -w / 2, y: -h / 2, width: w, height: h), from: .zero, operation: .sourceOver, fraction: alpha)
+    GameIcons.draw(e, in: NSRect(x: -half, y: -half, width: size, height: size), alpha: alpha)
     NSGraphicsContext.restoreGraphicsState()
 }
 
@@ -2157,8 +2078,7 @@ func drawText(_ text: String, center: NSPoint, size: CGFloat, color: NSColor, al
     let font = gameFont(size, weight)
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.withAlphaComponent(alpha)]
     let shade: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor(white: 0, alpha: 0.55 * alpha)]
-    let str = text as NSString
-    let sz = str.size(withAttributes: attrs)
+    let sz = GameIcons.textSize(text, with: attrs)
     NSGraphicsContext.saveGraphicsState()
     let t = NSAffineTransform()
     t.translateX(by: center.x, yBy: center.y)
@@ -2168,9 +2088,9 @@ func drawText(_ text: String, center: NSPoint, size: CGFloat, color: NSColor, al
     let c = color.usingColorSpace(.deviceRGB) ?? color
     let lum = 0.299 * c.redComponent + 0.587 * c.greenComponent + 0.114 * c.blueComponent
     if lum > 0.45 {
-        str.draw(at: NSPoint(x: -sz.width / 2 + 0.6, y: -sz.height / 2 - 1.1), withAttributes: shade)
+        GameIcons.drawText(text, at: NSPoint(x: -sz.width / 2, y: -sz.height / 2 - 0.8), with: shade, drawIcons: false)
     }
-    str.draw(at: NSPoint(x: -sz.width / 2, y: -sz.height / 2), withAttributes: attrs)
+    GameIcons.drawText(text, at: NSPoint(x: -sz.width / 2, y: -sz.height / 2), with: attrs)
     NSGraphicsContext.restoreGraphicsState()
 }
 
@@ -2203,14 +2123,14 @@ struct Palette {
                            flowers: [NSColor.white, rgb(1, 0.62, 0.78), rgb(1, 0.85, 0.30), rgb(0.80, 0.68, 1), rgb(1, 0.75, 0.85)],
                            flowerDensity: 2.2)
         case .summer:
-            return Palette(grassNear: rgb(0.29, 0.55, 0.19), grassFar: rgb(0.60, 0.79, 0.38),
-                           hillFar: rgb(0.58, 0.74, 0.67), hillNear: rgb(0.52, 0.75, 0.43),
-                           patchLight: rgb(0.78, 0.90, 0.48, 0.20), patchDark: rgb(0.17, 0.40, 0.12, 0.16),
-                           road: rgb(0.80, 0.70, 0.48, 0.55),
-                           blades: [rgb(0.28, 0.55, 0.18), rgb(0.44, 0.69, 0.26), rgb(0.64, 0.81, 0.37)],
-                           bladeDensity: 1.0,
-                           flowers: [NSColor.white, rgb(1, 0.85, 0.25), rgb(1, 0.62, 0.75), rgb(0.76, 0.66, 1)],
-                           flowerDensity: 1.0)
+            return Palette(grassNear: rgb(0.34, 0.53, 0.25), grassFar: rgb(0.63, 0.75, 0.41),
+                           hillFar: rgb(0.56, 0.71, 0.65), hillNear: rgb(0.54, 0.71, 0.44),
+                           patchLight: rgb(0.80, 0.88, 0.52, 0.17), patchDark: rgb(0.22, 0.39, 0.17, 0.14),
+                           road: rgb(0.82, 0.72, 0.52, 0.58),
+                           blades: [rgb(0.36, 0.52, 0.22), rgb(0.48, 0.65, 0.32), rgb(0.67, 0.79, 0.45)],
+                           bladeDensity: 0.9,
+                           flowers: [rgb(1, 0.96, 0.82), rgb(1, 0.79, 0.43), rgb(0.98, 0.70, 0.71), rgb(0.77, 0.69, 0.93)],
+                           flowerDensity: 0.85)
         case .autumn:
             return Palette(grassNear: rgb(0.60, 0.47, 0.17), grassFar: rgb(0.86, 0.75, 0.42),
                            hillFar: rgb(0.72, 0.62, 0.50), hillNear: rgb(0.80, 0.58, 0.28),
@@ -2405,11 +2325,6 @@ struct GameButton {
 // MARK: - 牧场视图
 final class PastureView: NSView {
     weak var game: Game?
-    // 拖动窗口
-    var dragStart: NSPoint?
-    var dragOrigin = NSPoint.zero
-    var dragMoved = false
-    var dragClick: CGPoint?
 
     private struct Blade { var x: CGFloat; var y: CGFloat; var h: CGFloat; var lean: CGFloat; var phase: CGFloat; var shade: Int }
     private struct Cloud { var x0: CGFloat; var y: CGFloat; var w: CGFloat; var speed: CGFloat }
@@ -2451,6 +2366,11 @@ final class PastureView: NSView {
     var guideBtnRect = NSRect.zero
     var settingsBtnRect = NSRect.zero
     var hideBtnRect = NSRect.zero
+    var alertPillRect = NSRect.zero
+    var debtTagRect = NSRect.zero
+    var alertCardRect = NSRect.zero
+    var alertCloseRect = NSRect.zero
+    var alertHits: [(NSRect, Int)] = []
     var awayBtnRect = NSRect.zero
     var awayCardRect = NSRect.zero
     var awayCloseRect = NSRect.zero
@@ -2462,6 +2382,7 @@ final class PastureView: NSView {
     var mainCardRect = NSRect.zero
     var mainCloseRect = NSRect.zero
     var mainBtnRects: [(NSRect, String)] = []
+    var actionTrayBounds = NSRect.zero
     var bizIconRects: [NSRect] = []
     var bizIconIds: [String] = []
     var choiceButtonRects: [NSRect] = []
@@ -2486,9 +2407,6 @@ final class PastureView: NSView {
     override func mouseMoved(with event: NSEvent) { game?.hoverPoint = convert(event.locationInWindow, from: nil) }
     override func mouseExited(with event: NSEvent) { game?.hoverPoint = nil }
 
-    override func mouseDragged(with event: NSEvent) { _ = continueDrag() }
-    override func mouseUp(with event: NSEvent) { endDrag() }
-
     override func mouseDown(with event: NSEvent) {
         guard let g = game else { return }
         let p = convert(event.locationInWindow, from: nil)
@@ -2496,11 +2414,7 @@ final class PastureView: NSView {
             if tutorialNextRect.contains(p) { g.nextTutorial() } else if tutorialSkipRect.contains(p) { g.endTutorial() }
             return
         }
-        // 顶部的 ⠿ 把手：只拖动，不点击
-        if gripRect.insetBy(dx: -6, dy: -4).contains(p) {
-            beginDrag(nil)
-            return
-        }
+        if handleAlertClick(g, p) { return }
         if handleAwayClick(g, p) { return }
         if handleSettingsClick(g, p) { return }
         if g.rulesOpen {
@@ -2531,7 +2445,7 @@ final class PastureView: NSView {
             g.openWealth()
             return
         }
-        if g.aiControl && buttons.contains(where: { $0.rect.contains(p) }) {
+        if g.aiControl && buttons.contains(where: { $0.rect.contains(p) && $0.id != "pause" && $0.id != "area" }) {
             g.say(lz("🤖 上帝视角：AI 经理人在经营，你只能看"), 4)
             return
         }
@@ -2547,17 +2461,20 @@ final class PastureView: NSView {
             case "wolf": g.driveWolf()
             case "biz": g.onOpenBiz?()
             case "bank": g.onOpenBank?()
+            case "pause": g.onSettingAction?("pause", 0)
+            case "area": g.onSettingAction?("select", 0)
             default: break
             }
             g.save()
             return
         }
-        // 点到羊、狼、小动物、金币：马上互动；点在空草地上：可能是要拖窗口，松手时没拖再算点击
-        if !g.aiControl && g.hitsSomething(p) {
-            g.click(p)
+        // 空白处（没有羊、狼、小动物）按住：拖动牧场窗口
+        if !hitsSomething(g, p) {
+            window?.performDrag(with: event)
             return
         }
-        beginDrag(g.aiControl ? nil : p)
+        if g.aiControl { return }
+        g.click(p)
     }
 
     override func rightMouseDown(with event: NSEvent) {
@@ -2567,7 +2484,7 @@ final class PastureView: NSView {
         let menu = NSMenu()
         menu.autoenablesItems = false
         func item(_ title: String, _ sel: Selector, enabled: Bool = true) {
-            let it = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+            let it = gameMenuItem(title, action: sel)
             it.target = self
             it.tag = sh.id
             it.isEnabled = enabled
@@ -2862,7 +2779,6 @@ final class PastureView: NSView {
 
     // MARK: 主绘制
     override func draw(_ dirtyRect: NSRect) {
-        NSGraphicsContext.current?.imageInterpolation = .high
         guard let g = game else { return }
         let now = Date()
         let dtv = min(0.5, now.timeIntervalSince(lastDraw))
@@ -2944,7 +2860,6 @@ final class PastureView: NSView {
                          phase: c.state == 0 ? t * 12 + CGFloat(c.id) : CGFloat(c.id))
         }
 
-        drawBizIcons(g, t: t)
         for d in g.drops {
             let age = now.timeIntervalSince(d.born)
             let fade = CGFloat(age > 570 ? max(0, (600 - age) / 30) : 1)
@@ -3003,7 +2918,7 @@ final class PastureView: NSView {
                 badge = "✂️"
             }
             if let b = badge {
-                drawEmoji(b, at: NSPoint(x: c.x + size * 0.3, y: c.y + hop + size * 0.58), size: 10, flip: false)
+                drawEmoji(b, at: NSPoint(x: c.x + size * 0.3, y: c.y + hop + size * 0.58), size: 12, flip: false)
             }
             if night > 0.7, let m = mo, abs(m.vx) + abs(m.vy) < 0.5 {
                 sleepers.append(NSPoint(x: c.x + size * 0.45, y: c.y + size * 0.5))
@@ -3187,21 +3102,25 @@ final class PastureView: NSView {
             bounds.fill(using: .sourceOver)
             NSGraphicsContext.restoreGraphicsState()
         }
-        NSColor(calibratedRed: 0.42, green: 0.30, blue: 0.16, alpha: 0.9 * max(a, 0.5)).setStroke()
-        frame.lineWidth = 2.5
-        frame.stroke()
+        inkStroke(frame, PastureUI.ink.withAlphaComponent(max(a, 0.56)), 2)
+        let trim = NSBezierPath(roundedRect: bounds.insetBy(dx: 4, dy: 4), xRadius: 12, yRadius: 12)
+        inkStroke(trim, PastureUI.cream.withAlphaComponent(0.49 * max(a, 0.5)), 0.8)
 
         // ⑥ 游戏界面
+        drawButtons(g, now: now, t: t)
+        drawBizIcons(g, t: t)
         drawStatusPanel(g, hour: hour, season: season, dt: dtv, now: now, lurking: lurking)
+        drawPausedCard(g)
         drawMainTracker(g, t: t)
         drawCoinPanel(g, dt: dtv, now: now)
-        drawButtons(g, now: now, t: t)
         drawRulesButton(g, t: t)
         drawGuideButton(g, t: t)
         drawSettingsButton(g, t: t)
         drawHideButton(g, t: t)
         drawAwayButton(g, t: t)
         drawFinancePanel(g, t: t)
+        drawDebtTag(g, t: t)
+        drawDragGrip(g)
         drawTicker(g, t: t)
         let aiOff: CGFloat = g.aiControl ? 26 : 0
         drawAIBadge(g, t: t)
@@ -3214,7 +3133,6 @@ final class PastureView: NSView {
         if now < g.bubbleUntil, !g.bubble.isEmpty {
             pill(g.bubble, fontSize: 12.5, anchor: NSPoint(x: W / 2, y: H - (g.marketOpen ? 56 : 34) - aiOff), centered: true)
         }
-        drawGrip(g)
         drawHover(g)
         drawChoice(g, t: t)
         drawBanner(g, now: now)
@@ -3222,6 +3140,7 @@ final class PastureView: NSView {
         if g.mainOpen { drawMainQuest(g, t: t) }
         if g.settingsOpen { drawSettings(g, t: t) }
         if g.awayOpen { drawAway(g, t: t) }
+        drawAlertPanel(g)
         if let step = g.tutorialStep { drawTutorial(g, step: step) }
     }
 
@@ -3239,11 +3158,22 @@ final class PastureView: NSView {
         let pw = HUD.statusPW(bounds.width)
         panel(NSRect(x: dial.midX, y: dial.minY + 3, width: pw + d / 2, height: d - 6), radius: 9)
 
-        // 头像：应用图标（圆形）+ 季节贴纸；找不到图标时退回天色表盘
+        // 角色头像：新设计的小羊图标（和应用图标、藏起来时的小图标是同一只羊）+ 季节贴纸
         let circle = NSBezierPath(ovalIn: dial)
         if let av = AppArt.avatar(d) {
             av.draw(in: dial, from: .zero, operation: .sourceOver, fraction: 1)
+            // 夜里头像稍微暗一点，还能看出现在是白天还是晚上
+            let night = hour < 6 || hour >= 19
+            let dusk = (hour >= 17 && hour < 19) || (hour >= 5 && hour < 7)
+            if night || dusk {
+                NSGraphicsContext.saveGraphicsState()
+                circle.addClip()
+                rgb(0.10, 0.12, 0.30, night ? 0.30 : 0.14).setFill()
+                dial.fill(using: .sourceOver)
+                NSGraphicsContext.restoreGraphicsState()
+            }
         } else {
+            // 找不到应用图标时：退回原来的天色表盘
             let (lo, hi) = skyColors(CGFloat(hour), winter: season == .winter)
             NSGradient(colors: [lo, hi])?.draw(in: circle, angle: 90)
             NSGraphicsContext.saveGraphicsState()
@@ -3257,14 +3187,14 @@ final class PastureView: NSView {
             drawEmoji(isDay ? "☀️" : "🌙", at: orb, size: 13, flip: false)
             NSGraphicsContext.restoreGraphicsState()
         }
-        inkStroke(circle, inkBrown, 2.4)
-        rgb(1, 0.82, 0.35).setStroke()
+        inkStroke(circle, inkBrown, 1.75)
+        PastureUI.honey.setStroke()
         let inner = NSBezierPath(ovalIn: dial.insetBy(dx: 2.5, dy: 2.5))
         inner.lineWidth = 1.4
         inner.stroke()
         // 季节贴纸
         let badge = NSRect(x: dial.maxX - 15, y: dial.minY - 3, width: 19, height: 19)
-        NSColor.white.setFill()
+        PastureUI.paper.setFill()
         NSBezierPath(ovalIn: badge).fill()
         inkStroke(NSBezierPath(ovalIn: badge), inkBrown, 1.4)
         drawEmoji(season.icon, at: NSPoint(x: badge.midX, y: badge.midY), size: 11, flip: false)
@@ -3289,21 +3219,14 @@ final class PastureView: NSView {
         hudText(timeStr, x: tx, y: dial.minY + 3, maxW: textW, size: 10, color: NSColor(white: 1, alpha: 0.9)) { gameMono($0, .semibold) }
         drawEmoji(g.home.house, at: NSPoint(x: statusRect.maxX - 15, y: dial.minY + 20), size: 14, flip: false)
 
-        if g.s.disasterWarned {
-            pill(lz("⚠️ 预警：{0} · 约 {1} 分钟后", Risk.names[g.s.disaster] ?? "", g.disasterMinutes), fontSize: 10,
-                 anchor: NSPoint(x: 10, y: dial.minY - 22 - trackerShift), centered: false, tint: rgb(0.8, 0.2, 0.15, 0.9), textColor: .white)
-        } else if g.s.fastTrack && g.s.ftGrace > 0 {
-            pill(lz("📉 快车道告急：{0} 分钟内被动收入回不来就掉出去", Int(ceil(g.s.ftGrace / 60))), fontSize: 10,
-                 anchor: NSPoint(x: 10, y: dial.minY - 22 - trackerShift), centered: false, tint: rgb(0.85, 0.4, 0.1, 0.92), textColor: .white)
+        if drawAlertPill(g, anchor: NSPoint(x: 10, y: dial.minY - 22 - trackerShift)) {
+            // ⚠️ 警报：点开能看全部原因
         } else if g.droughtActive {
             pill(lz("☀️ 旱灾中：羊只长一半、不长毛、要吃草料"), fontSize: 10, anchor: NSPoint(x: 10, y: dial.minY - 22 - trackerShift), centered: false,
                  tint: rgb(0.85, 0.55, 0.1, 0.9), textColor: .white)
         } else if lurking {
             pill(lz("🐺👀 狼群在附近徘徊…"), fontSize: 10, anchor: NSPoint(x: 10, y: dial.minY - 22 - trackerShift), centered: false,
                  tint: rgb(0.75, 0.12, 0.1, 0.85), textColor: .white)
-        } else if g.hungry {
-            pill(lz("😣 羊饿了在掉身价，快买草料"), fontSize: 10, anchor: NSPoint(x: 10, y: dial.minY - 22 - trackerShift), centered: false,
-                 tint: rgb(0.75, 0.45, 0.1, 0.9), textColor: .white)
         } else if g.breedStatus == .ok {
             pill(lz("💕 {0} 对羊爸妈 · {1} 分钟后生小羊", g.breedPairs, g.breedMinutesLeft), fontSize: 10,
                  anchor: NSPoint(x: 10, y: dial.minY - 22 - trackerShift), centered: false, tint: rgb(0.92, 0.42, 0.6, 0.88), textColor: .white)
@@ -3334,6 +3257,26 @@ final class PastureView: NSView {
         let rising = now < wealthRiseUntil
         let dropping = now < wealthDropUntil
 
+        // 下面一行：每个数字前面的图标单独画，按宽度排开
+        let infoColor = dropping ? rgb(1, 0.45, 0.4) : (rising ? rgb(0.6, 1, 0.5) : NSColor(white: 1, alpha: 0.9))
+        var parts: [(String, String)] = [("🐑", g.seasonRule.needsHay ? "\(g.s.sheep.count)" : "\(g.s.sheep.count)/\(g.capacity)")]
+        if g.seasonRule.needsHay { parts.append(("🌾", "\(Int(g.s.hay))")) }
+        parts.append(("📈", "\(Int(shownWealth.rounded()))" + (dropping ? "▼" : (rising ? "▲" : ""))))
+
+        // 面板宽度跟着内容走：金币数字、下面一行都要放得下（▲▼ 按一直有来算，免得宽度跳来跳去）
+        let infoF = gameMono(10, .semibold)
+        var infoW: CGFloat = 9 + 8
+        for (k, pt) in parts.enumerated() {
+            // 财富按「动画中的数」和「最终的数」里更长的那个量，数字滚动时面板不跟着抖
+            let w = k == parts.count - 1
+                ? max(hudWidth("\(Int(shownWealth.rounded()))▲", infoF), hudWidth("\(Int(wealth.rounded()))▲", infoF))
+                : hudWidth(pt.1, infoF)
+            infoW += 13 + w + (k == parts.count - 1 ? 0 : 9)
+        }
+        let coinF = gameMono(17, .heavy)
+        let coinTopW = 31 + max(hudWidth("\(Int(shownCoins.rounded()))", coinF), hudWidth("\(Int(coins.rounded()))", coinF)) + (g.paused ? 24 : 8)
+        HUD.coinW = min(HUD.coinMaxW, max(HUD.coinMinW, ceil(max(infoW, coinTopW))))
+
         let pw = HUD.coinW, ph: CGFloat = 46
         let r = NSRect(x: W - pw - 10, y: H - ph - 10, width: pw, height: ph)
         panel(r)
@@ -3343,12 +3286,7 @@ final class PastureView: NSView {
         let coinColor: NSColor = bump < 0.4 ? (coinUp ? rgb(0.6, 1, 0.5) : rgb(1, 0.5, 0.45)) : (g.s.coins < 0 ? rgb(1, 0.45, 0.4) : gold)
         hudText("\(Int(shownCoins.rounded()))", x: r.minX + 31, y: r.maxY - 26, maxW: r.width - 31 - (g.paused ? 24 : 8),
                 size: 17 * sc, color: coinColor, minScale: 0.7) { gameMono($0, .heavy) }
-        // 下面一行：每个数字前面的图标单独画，按宽度排开
-        let infoColor = dropping ? rgb(1, 0.45, 0.4) : (rising ? rgb(0.6, 1, 0.5) : NSColor(white: 1, alpha: 0.9))
-        var parts: [(String, String)] = [("🐑", g.seasonRule.needsHay ? "\(g.s.sheep.count)" : "\(g.s.sheep.count)/\(g.capacity)")]
-        if g.seasonRule.needsHay { parts.append(("🌾", "\(Int(g.s.hay))")) }
-        parts.append(("📈", "\(Int(shownWealth.rounded()))" + (dropping ? "▼" : (rising ? "▲" : ""))))
-        let sf = gameMono(10, .semibold)
+        let sf = infoF
         var ix = r.minX + 9
         for (k, pt) in parts.enumerated() {
             let left = r.maxX - 8 - ix - 13
@@ -3357,7 +3295,7 @@ final class PastureView: NSView {
             let w = hudText(pt.1, x: ix + 13, y: r.minY + 4, maxW: left, size: 10, color: infoColor, minScale: 0.85) { gameMono($0, .semibold) }
             ix += 13 + w + (k == parts.count - 1 ? 0 : 9)
         }
-        if g.paused { drawText("⏸", center: NSPoint(x: r.maxX - 12, y: r.maxY - 14), size: 12, color: .white) }
+        if g.paused { drawEmoji("⏸", at: NSPoint(x: r.maxX - 12, y: r.maxY - 14), size: 13, flip: false) }
     }
 
     /// 右下角：买小羊 / 卖大羊 / 剪毛 / 草料 / 赶狼
@@ -3402,62 +3340,87 @@ final class PastureView: NSView {
                                enabled: true,
                                top: rgb(0.4, 0.75, 0.85), bottom: rgb(0.18, 0.48, 0.6), edge: rgb(0.08, 0.28, 0.36),
                                tip: g.bankTip, pulse: g.principalDueNow > 0 && g.billWarned))
+        list.append(GameButton(id: "area", icon: "🗺", title: lzk("圈地"), sub: "",
+                               enabled: true,
+                               top: rgb(0.62, 0.8, 0.5), bottom: rgb(0.36, 0.56, 0.28), edge: rgb(0.18, 0.32, 0.12),
+                               tip: lz("在屏幕上重新圈一块地放羊（也可以按住空白处直接拖动牧场）")))
+        list.append(GameButton(id: "pause", icon: g.paused ? "▶️" : "⏸", title: g.paused ? lzk("继续") : lzk("暂停"), sub: "",
+                               enabled: true,
+                               top: g.paused ? rgb(0.45, 0.82, 0.35) : rgb(0.7, 0.72, 0.78), bottom: g.paused ? rgb(0.22, 0.55, 0.15) : rgb(0.45, 0.47, 0.55),
+                               edge: g.paused ? rgb(0.1, 0.3, 0.06) : rgb(0.22, 0.24, 0.3),
+                               tip: g.paused ? lz("继续放羊") : lz("暂停：狼不来、账单不涨、人生时钟停住。合上电脑、锁屏、睡眠、退出游戏、走开 10 分钟也会自动暂停"),
+                               pulse: g.paused))
         return list
     }
 
     private func drawButtons(_ g: Game, now: Date, t: CGFloat) {
         var list = layoutButtons(g)
         let W = bounds.width
-        let titleFont = handFont(12.5)
+        let titleFont = gameFont(11, .heavy)
         let subFont = gameMono(10, .bold)
-        let gap: CGFloat = 6, bh: CGFloat = 30
-        func widthOf(_ b: GameButton, compact: Bool) -> CGFloat {
-            let tw = compact ? 0 : (b.title as NSString).size(withAttributes: [.font: titleFont]).width + 4
-            let sw = (b.sub as NSString).size(withAttributes: [.font: subFont]).width + 10
-            return 10 + 18 + tw + sw + 10
+        let titleAttributes: [NSAttributedString.Key: Any] = [.font: titleFont]
+        let subAttributes: [NSAttributedString.Key: Any] = [.font: subFont]
+        let gap: CGFloat = 4, buttonHeight: CGFloat = 32
+        func widthOf(_ button: GameButton, compact: Bool) -> CGFloat {
+            let titleWidth = compact ? 0 : GameIcons.textSize(button.title, with: titleAttributes).width + 5
+            let subWidth = button.sub.isEmpty ? 0 : GameIcons.textSize(button.sub, with: subAttributes).width + 11
+            return 31 + titleWidth + subWidth
         }
-        var compact = false
-        var total = list.reduce(CGFloat(0)) { $0 + widthOf($1, compact: false) + gap }
-        if total > W * 0.7 {
-            compact = true
-            total = list.reduce(CGFloat(0)) { $0 + widthOf($1, compact: true) + gap }
-        }
-        var x = W - 10 - total + gap
+        let spacing = gap * CGFloat(max(0, list.count - 1))
+        let openWidth = list.reduce(spacing) { $0 + widthOf($1, compact: false) }
+        let leftReserve = max(16, CGFloat(g.ownedIconIds.count) * 28 + 20)
+        let compact = openWidth + leftReserve > W - 22
+        let widths = list.map { widthOf($0, compact: compact) }
+        let requiredWidth = widths.reduce(spacing, +)
+        let availableWidth = W - 24
+        let compression = min(1, (availableWidth - spacing) / (requiredWidth - spacing))
+        let total = (requiredWidth - spacing) * compression + spacing
         let y: CGFloat = 10
+        var x = W - total - 12
+        let tray = NSRect(x: x - 4, y: y - 4, width: total + 8, height: buttonHeight + 8)
+        actionTrayBounds = tray
+        let trayPath = NSBezierPath(roundedRect: tray, xRadius: 13, yRadius: 13)
+        PastureUI.fieldShadow.withAlphaComponent(0.88).setFill()
+        trayPath.fill()
+        inkStroke(trayPath, PastureUI.cream.withAlphaComponent(0.38), 0.8)
+
         for i in list.indices {
-            let w = widthOf(list[i], compact: compact)
-            list[i].rect = NSRect(x: x, y: y, width: w, height: bh)
-            x += w + gap
+            let width = widths[i] * compression
+            list[i].rect = NSRect(x: x, y: y, width: width, height: buttonHeight)
+            x += width + gap
         }
         buttons = list
 
-        let hover = g.hoverPoint
         for b in list {
             let pressed = pressedId == b.id && now.timeIntervalSince(pressedAt) < 0.14
-            let hovering = hover.map { b.rect.contains($0) } ?? false
-            var r = b.rect
-            if b.pulse && !pressed {
-                let s = 1 + 0.05 * sin(t * 7)
-                r = r.insetBy(dx: -r.width * (s - 1) / 2, dy: -r.height * (s - 1) / 2)
-            }
-            let top = b.enabled ? b.top : rgb(0.72, 0.7, 0.66)
-            let bottom = b.enabled ? b.bottom : rgb(0.55, 0.52, 0.48)
-            let edge = b.enabled ? b.edge : rgb(0.35, 0.32, 0.3)
-            let face = inkButton(r, top: top, bottom: bottom, edge: edge, hover: hovering, pressed: pressed,
-                                 seed: b.id.unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) })
-            drawEmoji(b.icon, at: NSPoint(x: face.minX + 19, y: face.midY), size: 15, flip: false)
-            var tx = face.minX + 30
+            let hovering = b.enabled && (g.hoverPoint.map { b.rect.contains($0) } ?? false)
+            let top = b.enabled ? (b.top.blended(withFraction: 0.46, of: PastureUI.paper) ?? b.top) : rgb(0.76, 0.74, 0.67)
+            let bottom = b.enabled ? (b.bottom.blended(withFraction: 0.33, of: PastureUI.paper) ?? b.bottom) : rgb(0.58, 0.57, 0.51)
+            let edge = b.enabled ? b.edge : rgb(0.35, 0.34, 0.30)
+            let face = inkButton(b.rect, top: top, bottom: bottom, edge: edge, hover: hovering, pressed: pressed,
+                                 seed: b.id.utf8.reduce(0) { $0 &* 31 &+ Int($1) })
+            let iconCenter = b.sub.isEmpty && compact ? face.midX : face.minX + 14
+            drawEmoji(b.icon, at: NSPoint(x: iconCenter, y: face.midY), size: 20, flip: false, alpha: b.enabled ? 1 : 0.68)
+
+            var tx = face.minX + 25
             if !compact {
-                let ts = (b.title as NSString).size(withAttributes: [.font: titleFont])
-                inkText(b.title, center: NSPoint(x: tx + ts.width / 2, y: face.midY), font: titleFont, color: .white,
-                        outline: edge.shadow(withLevel: 0.45))
-                tx += ts.width + 4
+                let size = GameIcons.textSize(b.title, with: titleAttributes)
+                GameIcons.drawText(b.title, at: NSPoint(x: tx, y: face.midY - size.height / 2),
+                                   with: [.font: titleFont, .foregroundColor: PastureUI.ink])
+                tx += size.width + 5
             }
-            let sa: [NSAttributedString.Key: Any] = [.font: subFont, .foregroundColor: edge.shadow(withLevel: 0.2) ?? edge]
-            let ss = (b.sub as NSString).size(withAttributes: sa)
-            let chip = NSRect(x: tx, y: face.midY - 7.5, width: ss.width + 8, height: 15)
-            paperChip(chip, seed: Int(chip.width))
-            (b.sub as NSString).draw(at: NSPoint(x: chip.minX + 4, y: chip.midY - ss.height / 2), withAttributes: sa)
+            if !b.sub.isEmpty {
+                let chip = NSRect(x: tx, y: face.midY - 8, width: max(8, face.maxX - tx - 4), height: 16)
+                paperChip(chip, seed: Int(chip.width))
+                let (value, font, width) = hudFit(b.sub, chip.width - 4, size: 10, minScale: 0.76) { gameMono($0, .bold) }
+                let size = GameIcons.textSize(value, with: [.font: font])
+                GameIcons.drawText(value, at: NSPoint(x: chip.midX - width / 2, y: chip.midY - size.height / 2),
+                                   with: [.font: font, .foregroundColor: PastureUI.ink])
+            }
+            if b.pulse && b.enabled {
+                let rim = NSBezierPath(roundedRect: face.insetBy(dx: 2, dy: 2), xRadius: 7, yRadius: 7)
+                inkStroke(rim, PastureUI.paper.withAlphaComponent(0.64 + 0.30 * sin(t * 6)), 1)
+            }
         }
     }
 
@@ -3476,12 +3439,7 @@ final class PastureView: NSView {
         let unseen = g.s.rulesSeen != true
         let k: CGFloat = unseen ? 0.08 * sin(t * 5) : 0
         let r = base.insetBy(dx: -d * k / 2, dy: -d * k / 2)
-        rgb(0.6, 0.33, 0.03).setFill()
-        NSBezierPath(ovalIn: r.offsetBy(dx: 0, dy: -2)).fill()
-        let face = NSBezierPath(ovalIn: r)
-        NSGradient(colors: [rgb(1, 0.88, 0.35), rgb(0.95, 0.58, 0.1)])?.draw(in: face, angle: -90)
-        inkStroke(face, rgb(0.42, 0.2, 0.02), 2)
-        inkText("!", center: NSPoint(x: r.midX, y: r.midY), font: gameFont(17, .black), color: .white, outline: rgb(0.42, 0.2, 0.02))
+        iconButton("❗", in: r, accent: PastureUI.honey, hover: g.hoverPoint.map { base.contains($0) } ?? false)
         if unseen {
             NSColor.systemRed.setFill()
             NSBezierPath(ovalIn: NSRect(x: r.maxX - 8, y: r.maxY - 8, width: 9, height: 9)).fill()
@@ -3491,7 +3449,7 @@ final class PastureView: NSView {
     /// 规则面板：分页显示
     private func drawRules(_ g: Game) {
         let W = bounds.width, H = bounds.height
-        NSColor(white: 0, alpha: 0.35).setFill()
+        PastureUI.fieldShadow.withAlphaComponent(0.48).setFill()
         bounds.fill(using: .sourceOver)
         let cw = min(740, W - 20), ch = H - 14
         let card = NSRect(x: (W - cw) / 2, y: 7, width: cw, height: ch)
@@ -3502,39 +3460,33 @@ final class PastureView: NSView {
         let sel = min(max(0, g.rulesTab), tabs.count - 1)
         let ty = card.maxY - 8 - 22
         var x = card.minX + 12
+        let title = lz("📜 游戏规则")
+        let titleStyle: [NSAttributedString.Key: Any] = [.font: handFont(15), .foregroundColor: PastureUI.ink]
+        let titleSize = GameIcons.textSize(title, with: titleStyle)
         if cw >= 600 {
-            (lz("📜 游戏规则") as NSString).draw(at: NSPoint(x: x, y: ty + 3), withAttributes: [
-                .font: handFont(14.5), .foregroundColor: rgb(0.35, 0.2, 0.05),
-            ])
-            x += 96
+            GameIcons.drawText(title, at: NSPoint(x: x + 3, y: ty + (22 - titleSize.height) / 2), with: titleStyle)
+            x += titleSize.width + 16
         }
-        let short = cw < 460 || CGFloat(tabs.count) * 76 + 110 > cw
         let tabFont = gameFont(11.5, .bold)
+        let tabStyle: [NSAttributedString.Key: Any] = [.font: tabFont]
+        let endX = card.maxX - 42
+        let labelWidth = tabs.reduce(CGFloat(0)) { $0 + GameIcons.textSize($1.0, with: tabStyle).width + 19 }
+        let short = x + labelWidth > endX
         rulesTabRects = []
         for (i, tab) in tabs.enumerated() {
             let label = short ? String(tab.0.split(separator: " ").first ?? "") : tab.0
-            let w = (label as NSString).size(withAttributes: [.font: tabFont]).width + 18
+            let w = GameIcons.textSize(label, with: tabStyle).width + 14
             let r = NSRect(x: x, y: ty, width: w, height: 22)
             rulesTabRects.append(r)
-            let tp = wobblyPath(r, radius: 11, amp: 0.45, seed: i * 13 + 3)
-            if i == sel {
-                NSGradient(colors: [rgb(1, 0.75, 0.3), rgb(0.9, 0.5, 0.1)])?.draw(in: tp, angle: -90)
-                inkStroke(tp, inkBrown, 1.6)
-                inkText(label, center: NSPoint(x: r.midX, y: r.midY), font: gameFont(11.5, .heavy), color: .white, outline: rgb(0.45, 0.22, 0.02))
-            } else {
-                rgb(0.95, 0.85, 0.65).setFill()
-                tp.fill()
-                inkStroke(tp, inkBrown.withAlphaComponent(0.6), 1.1)
-                centered(label, in: r, size: 11.5, color: rgb(0.45, 0.28, 0.08), weight: .bold)
-            }
-            x += w + 6
+            let face = inkButton(r, top: i == sel ? PastureUI.honey : PastureUI.paper,
+                                 bottom: i == sel ? rgb(0.85, 0.59, 0.26) : PastureUI.paperShadow,
+                                 edge: PastureUI.mutedInk, hover: g.hoverPoint.map { r.contains($0) } ?? false, radius: 7)
+            centered(label, in: face, size: 11.5, color: PastureUI.ink, weight: .bold)
+            x += w + 5
         }
         rulesCloseRect = NSRect(x: card.maxX - 32, y: ty, width: 22, height: 22)
-        let cbp = wobblyPath(rulesCloseRect, radius: 11, amp: 0.4, seed: 9)
-        rgb(0.85, 0.55, 0.2).setFill()
-        cbp.fill()
-        inkStroke(cbp, inkBrown, 1.6)
-        centered("✕", in: rulesCloseRect, size: 12, color: .white)
+        iconButton("✕", in: rulesCloseRect, accent: PastureUI.paperShadow,
+                   hover: g.hoverPoint.map { rulesCloseRect.contains($0) } ?? false)
 
         // 正文（放不下时自动缩小字号）
         let showBar = sel == 3
@@ -3560,16 +3512,14 @@ final class PastureView: NSView {
                 let f = NSRect(x: bar.minX, y: bar.minY, width: max(8, bar.width * prog), height: bar.height)
                 NSGradient(colors: [rgb(1, 0.6, 0.75), rgb(0.92, 0.35, 0.55)])?.draw(in: NSBezierPath(roundedRect: f, xRadius: 4, yRadius: 4), angle: 0)
             }
-            (lz("💕 繁殖进度 {0}%", Int(prog * 100)) as NSString).draw(at: NSPoint(x: bar.maxX + 8, y: bar.minY - 3), withAttributes: [
-                .font: gameFont(10.5, .bold), .foregroundColor: rgb(0.75, 0.25, 0.45),
-            ])
+            GameIcons.drawText(lz("💕 繁殖进度 {0}%", Int(prog * 100)), at: NSPoint(x: bar.maxX + 8, y: bar.minY - 3),
+                               with: [.font: gameFont(10.5, .bold), .foregroundColor: rgb(0.64, 0.23, 0.37)])
         }
     }
 
     private func drawHover(_ g: Game) {
-        guard g.tutorialStep == nil, !g.rulesOpen, !g.wealthOpen, !g.mainOpen, !g.settingsOpen, !g.awayOpen, !(g.choice != nil && g.choiceOpen && !g.wolfActive),
+        guard g.tutorialStep == nil, !g.rulesOpen, !g.wealthOpen, !g.mainOpen, !g.settingsOpen, !g.awayOpen, !g.alertsOpen, !(g.choice != nil && g.choiceOpen && !g.wolfActive),
               let hp = g.hoverPoint else { return }
-        if gripHoverTip(g, hp) { return }
         if mainHoverTip(g, hp) { return }
         if settingsHoverTip(g, hp) { return }
         if hideHoverTip(g, hp) { return }
@@ -3640,7 +3590,7 @@ final class PastureView: NSView {
         let ps = NSMutableParagraphStyle()
         ps.alignment = align
         ps.lineSpacing = 2
-        let a = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: ps])
+        let a = gameAttributedText(text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: ps])
         let r = a.boundingRect(with: NSSize(width: maxWidth, height: 1000), options: [.usesLineFragmentOrigin, .usesFontLeading])
         return (a, NSSize(width: ceil(r.width) + 2, height: ceil(r.height)))
     }
@@ -3652,18 +3602,22 @@ final class PastureView: NSView {
         let sc = CGFloat(age < 0.2 ? 0.7 + age * 1.5 : 1)
         let al = CGFloat(age > g.bannerLife - 0.5 ? max(0, (g.bannerLife - age) / 0.5) : 1)
         let (att, sz) = textBlock(g.bannerText, font: handFont(16),
-                                  color: NSColor(white: 0.12, alpha: al), maxWidth: min(460, W - 40))
-        let box = NSRect(x: -sz.width / 2 - 16, y: -sz.height / 2 - 9, width: sz.width + 32, height: sz.height + 18)
+                                  color: PastureUI.ink, maxWidth: min(460, W - 68))
+        let box = NSRect(x: -sz.width / 2 - 20, y: -sz.height / 2 - 12, width: sz.width + 40, height: sz.height + 24)
         NSGraphicsContext.saveGraphicsState()
         let tr = NSAffineTransform()
         tr.translateX(by: W / 2, yBy: min(H * 0.56, H - box.height / 2 - 8))
         tr.scale(by: sc)
         tr.concat()
-        NSGraphicsContext.current?.cgContext.setAlpha(al)
+        let context = NSGraphicsContext.current?.cgContext
+        if al < 1 {
+            context?.setAlpha(al)
+            context?.beginTransparencyLayer(auxiliaryInfo: nil)
+        }
         parchment(box, radius: 10)
         scrollEnds(box)
-        NSGraphicsContext.current?.cgContext.setAlpha(1)
         att.draw(in: NSRect(x: -sz.width / 2, y: -sz.height / 2, width: sz.width, height: sz.height))
+        if al < 1 { context?.endTransparencyLayer() }
         NSGraphicsContext.restoreGraphicsState()
     }
 
@@ -3711,9 +3665,8 @@ final class PastureView: NSView {
 
     func centered(_ text: String, in r: NSRect, size: CGFloat, color: NSColor, weight: NSFont.Weight = .heavy) {
         let attrs: [NSAttributedString.Key: Any] = [.font: gameFont(size, weight), .foregroundColor: color]
-        let s = text as NSString
-        let sz = s.size(withAttributes: attrs)
-        s.draw(at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2), withAttributes: attrs)
+        let sz = GameIcons.textSize(text, with: attrs)
+        GameIcons.drawText(text, at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2), with: attrs)
     }
 
     func pill(_ text: String, fontSize: CGFloat, anchor: NSPoint, centered: Bool,
@@ -3722,9 +3675,9 @@ final class PastureView: NSView {
             .font: gameFont(fontSize, .semibold),
             .foregroundColor: textColor,
         ]
-        let str = text as NSString
-        let sz = str.size(withAttributes: attrs)
-        let w = min(sz.width + 14, bounds.width - 10)
+        let fitted = fitLine(text, gameFont(fontSize, .semibold), bounds.width - 30)
+        let sz = GameIcons.textSize(fitted, with: attrs)
+        let w = min(sz.width + 18, bounds.width - 10)
         var x = centered ? anchor.x - w / 2 : anchor.x
         x = min(max(4, x), bounds.width - w - 4)
         let y = min(max(4, anchor.y), bounds.height - sz.height - 10)
@@ -3737,7 +3690,7 @@ final class PastureView: NSView {
         } else {
             parchment(rect, radius: 8)
         }
-        str.draw(in: rect.insetBy(dx: 7, dy: 3), withAttributes: attrs)
+        GameIcons.drawText(fitted, at: NSPoint(x: rect.minX + 9, y: rect.minY + 3), with: attrs)
     }
 }
 
@@ -3829,26 +3782,25 @@ final class WealthView: NSView {
                      weight: NSFont.Weight = .bold, right: Bool = false, mono: Bool = false) {
         let font = mono ? gameMono(size, weight) : gameFont(size, weight)
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
-        let str = s as NSString
-        let w = str.size(withAttributes: attrs).width
-        str.draw(at: NSPoint(x: right ? x - w : x, y: y), withAttributes: attrs)
+        let w = right ? GameIcons.textSize(s, with: attrs).width : 0
+        GameIcons.drawText(s, at: NSPoint(x: x - w, y: y), with: attrs)
     }
 
     func card(_ r: NSRect, _ title: String) {
         woodPanel(r, radius: 12, dark: true, stitch: true, nails: false)
-        (title as NSString).draw(at: NSPoint(x: r.minX + 13, y: r.maxY - 25), withAttributes: [.font: handFont(13.5), .foregroundColor: gold])
+        GameIcons.drawText(title, at: NSPoint(x: r.minX + 13, y: r.maxY - 25),
+                           with: [.font: handFont(13.5), .foregroundColor: PastureUI.honey])
     }
 
     func pillTag(_ s: String, _ p: NSPoint) {
         let attrs: [NSAttributedString.Key: Any] = [.font: gameFont(11, .heavy),
                                                     .foregroundColor: rgb(0.3, 0.16, 0.02)]
-        let str = s as NSString
-        let sz = str.size(withAttributes: attrs)
+        let sz = GameIcons.textSize(s, with: attrs)
         let r = NSRect(x: p.x, y: p.y, width: sz.width + 14, height: sz.height + 4)
         let tp = wobblyPath(r, radius: r.height / 2, amp: 0.4, seed: Int(r.width))
         NSGradient(colors: [rgb(1, 0.9, 0.45), rgb(0.95, 0.62, 0.15)])?.draw(in: tp, angle: -90)
         inkStroke(tp, rgb(0.3, 0.15, 0.02), 1.4)
-        str.draw(at: NSPoint(x: r.minX + 7, y: r.minY + 2), withAttributes: attrs)
+        GameIcons.drawText(s, at: NSPoint(x: r.minX + 7, y: r.minY + 2), with: attrs)
     }
 
     /// 等比铺满并裁切
@@ -3861,7 +3813,6 @@ final class WealthView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSGraphicsContext.current?.imageInterpolation = .high
         guard let g = game else { return }
         let now = Date()
         let dt = min(0.5, now.timeIntervalSince(lastDraw))
@@ -3872,38 +3823,40 @@ final class WealthView: NSView {
         let lv = g.levelIndex
         let L = levels[lv]
 
-        // 背景：深棕到黑金，顶部一束暖光
+        // 木桌底色与抬高的抬头栏分开，让不同页面共享清楚的视觉层级。
         plankBackground(bounds)
-        NSGradient(starting: rgb(1, 0.78, 0.3, 0.22), ending: rgb(1, 0.78, 0.3, 0))?
-            .draw(fromCenter: NSPoint(x: W * 0.3, y: H), radius: 0, toCenter: NSPoint(x: W * 0.3, y: H), radius: W * 0.6, options: [])
 
         // ① 顶部：等级徽章 + 名字 + 财富值
         let top = H - 40
-        let badge = NSRect(x: pad, y: top - 64, width: 64, height: 64)
+        let heading = NSRect(x: pad, y: top - 79, width: W - pad * 2, height: 86)
+        woodPanel(heading, radius: 13, dark: true, nails: false)
+        let badge = NSRect(x: pad + 14, y: top - 65, width: 60, height: 60)
         drawBadge(lv, badge, t: t)
-        (L.name as NSString).draw(at: NSPoint(x: badge.maxX + 16, y: top - 38), withAttributes: [.font: handFont(28), .foregroundColor: gold])
+        GameIcons.drawText(L.name, at: NSPoint(x: badge.maxX + 16, y: top - 38),
+                           with: [.font: handFont(28), .foregroundColor: PastureUI.cream])
         txt(lz("Lv{0} / {1}  ·  羊群上限 {2} 只  ·  {3} 岁  ·  住{4}", lv + 1, levels.count, L.cap, g.age, g.home.houseName),
-            badge.maxX + 17, top - 58, 12, NSColor(white: 1, alpha: 0.75), weight: .semibold)
+            badge.maxX + 17, top - 58, 12, PastureUI.cream.withAlphaComponent(0.79), weight: .semibold)
 
         let wealth = Double(g.wealth)
         if shownWealth < 0 { shownWealth = wealth * 0.6 }
         let wd = wealth - shownWealth
         shownWealth = abs(wd) < 0.5 ? wealth : shownWealth + wd * min(1, dt * 4)
-        txt(lz("📈 财富值"), W - pad, top - 14, 12, NSColor(white: 1, alpha: 0.7), weight: .semibold, right: true)
-        txt(fmt(Int(shownWealth.rounded())), W - pad, top - 50, 30, gold, weight: .heavy, right: true, mono: true)
+        let accountRight = heading.maxX - 16
+        txt(lz("📈 财富值"), accountRight, top - 16, 12, PastureUI.cream.withAlphaComponent(0.82), weight: .semibold, right: true)
+        txt(fmt(Int(shownWealth.rounded())), accountRight, top - 51, 30, PastureUI.honey, weight: .heavy, right: true, mono: true)
         let hist = g.s.wealthHistory
         if hist.count >= 2 {
             let d = g.wealth - hist[max(0, hist.count - 31)]
             let up = d >= 0
-            txt((up ? "▲ +" : "▼ ") + fmt(d) + lz("  近 1 小时"), W - pad, top - 68, 11,
+            txt((up ? "▲ +" : "▼ ") + fmt(d) + lz("  近 1 小时"), accountRight, top - 68, 11,
                 up ? rgb(0.55, 0.95, 0.45) : rgb(1, 0.45, 0.4), right: true)
         }
 
-        drawTabs(g, center: NSPoint(x: W / 2, y: badge.minY - 26))
+        drawTabs(g, center: NSPoint(x: W / 2, y: heading.minY - 20))
         drawShareButton(g, NSRect(x: W - pad - 300, y: top - 52, width: 112, height: 34))
 
         // ② 升级进度条（带流光）
-        let barR = NSRect(x: pad, y: badge.minY - 66, width: W - pad * 2, height: 18)
+        let barR = NSRect(x: pad, y: heading.minY - 62, width: W - pad * 2, height: 18)
         let bp = NSBezierPath(roundedRect: barR, xRadius: 9, yRadius: 9)
         NSColor(white: 0, alpha: 0.45).setFill()
         bp.fill()
@@ -3929,11 +3882,18 @@ final class WealthView: NSView {
         } else {
             barText = lz("👑 已经满级：你就是草原上的传说牧神")
         }
-        drawText(barText, center: NSPoint(x: barR.midX, y: barR.midY), size: 11, color: .white, weight: .bold)
+        let (progressText, progressFont, progressWidth) = hudFit(barText, barR.width - 26, size: 11) { gameFont($0, .bold) }
+        let progressLabel = NSRect(x: barR.midX - progressWidth / 2 - 9, y: barR.minY + 1,
+                                   width: progressWidth + 18, height: barR.height - 2)
+        paperChip(progressLabel)
+        inkText(progressText, center: NSPoint(x: barR.midX, y: barR.midY), font: progressFont, color: PastureUI.ink, outline: nil)
 
         if tab >= 1 {
             tileRects = []
-            let area = NSRect(x: pad, y: pad, width: W - pad * 2, height: barR.minY - 16 - pad)
+            // 这一页有红点：底部写清楚原因和怎么办
+            let area0 = NSRect(x: pad, y: pad, width: W - pad * 2, height: barR.minY - 16 - pad)
+            let used = (1...8).contains(tab) ? drawTabAlerts(g, area0) : 0
+            let area = NSRect(x: area0.minX, y: area0.minY + used, width: area0.width, height: area0.height - used)
             if tab != 1 { houseRects = [] }
             if tab != 2 { insiderRect = .zero }
             if tab != 3 { bizHits = [] }
@@ -4037,25 +3997,24 @@ final class WealthView: NSView {
     }
 
     private func drawBadge(_ lv: Int, _ r: NSRect, t: CGFloat) {
-        let ribbons: [(CGFloat, NSColor)] = [(-12, rgb(0.75, 0.15, 0.15)), (12, rgb(0.6, 0.1, 0.12))]
+        let ribbons: [(CGFloat, NSColor)] = [(-10, rgb(0.52, 0.31, 0.21)), (10, rgb(0.43, 0.25, 0.18))]
         for (dx, col) in ribbons {
             let rib = NSBezierPath()
             rib.move(to: NSPoint(x: r.midX + dx - 9, y: r.minY + 14))
             rib.line(to: NSPoint(x: r.midX + dx + 9, y: r.minY + 14))
-            rib.line(to: NSPoint(x: r.midX + dx + 9, y: r.minY - 14))
-            rib.line(to: NSPoint(x: r.midX + dx, y: r.minY - 7))
-            rib.line(to: NSPoint(x: r.midX + dx - 9, y: r.minY - 14))
+            rib.line(to: NSPoint(x: r.midX + dx + 9, y: r.minY - 7))
+            rib.line(to: NSPoint(x: r.midX + dx, y: r.minY - 3))
+            rib.line(to: NSPoint(x: r.midX + dx - 9, y: r.minY - 7))
             rib.close()
             col.setFill()
             rib.fill()
         }
         let outer = NSBezierPath(ovalIn: r)
-        NSGradient(colors: [rgb(1, 0.92, 0.5), rgb(0.85, 0.55, 0.1)])?.draw(in: outer, angle: -90)
-        let inner = NSBezierPath(ovalIn: r.insetBy(dx: 6, dy: 6))
-        NSGradient(colors: [rgb(0.55, 0.12, 0.1), rgb(0.32, 0.06, 0.05)])?.draw(in: inner, angle: -90)
-        gold.setStroke()
-        inner.lineWidth = 1.5
-        inner.stroke()
+        NSGradient(colors: [PastureUI.honey, rgb(0.69, 0.41, 0.21)])?.draw(in: outer, angle: -90)
+        inkStroke(outer, PastureUI.ink, 1.35)
+        let inner = NSBezierPath(ovalIn: r.insetBy(dx: 4, dy: 4))
+        NSGradient(colors: [rgb(0.42, 0.49, 0.31), rgb(0.24, 0.32, 0.21)])?.draw(in: inner, angle: -90)
+        inkStroke(inner, PastureUI.cream.withAlphaComponent(0.55), 0.8)
         drawText("Lv", center: NSPoint(x: r.midX, y: r.midY + 14), size: 10, color: rgb(1, 0.88, 0.5), weight: .bold)
         drawText("\(lv + 1)", center: NSPoint(x: r.midX, y: r.midY - 4), size: 26, color: gold)
         NSGraphicsContext.saveGraphicsState()
@@ -4217,12 +4176,34 @@ final class WealthView: NSView {
         ]
         let area = NSRect(x: r.minX + 8, y: r.minY + 6, width: r.width - 16, height: r.height - 34)
         let cw = area.width / 3, ch = area.height / 2
+        let muted = NSColor(white: 1, alpha: 0.6)
+        /// 让一行字的视觉中线落在 mid 上（给 hudText 用的 y）
+        func at(_ mid: CGFloat, _ f: NSFont) -> CGFloat { mid + f.descender - f.capHeight / 2 }
+        let stacked = ch >= 44
         for (i, it) in items.enumerated() {
             let cx = area.minX + cw * CGFloat(i % 3)
             let cy = area.maxY - ch * CGFloat(i / 3 + 1)
-            drawEmoji(it.0, at: NSPoint(x: cx + 16, y: cy + ch / 2), size: 18, flip: false)
-            txt(fmt(it.2), cx + 32, cy + ch / 2 - 1, 15, it.3, weight: .heavy, mono: true)
-            txt(it.1, cx + 32, cy + ch / 2 - 14, 10, NSColor(white: 1, alpha: 0.6), weight: .semibold)
+            let mid = cy + ch / 2
+            if i % 3 > 0 {
+                NSColor(white: 1, alpha: 0.07).setFill()
+                NSRect(x: cx, y: cy + 6, width: 1, height: ch - 12).fill()
+            }
+            if stacked {
+                // 数字在上、名字在下，两行一起在格子里垂直居中
+                drawEmoji(it.0, at: NSPoint(x: cx + 17, y: mid), size: 20, flip: false)
+                hudText(fmt(it.2), x: cx + 34, y: at(mid + 8, gameMono(15, .heavy)), maxW: cw - 40, size: 15, color: it.3,
+                        minScale: 0.75) { gameMono($0, .heavy) }
+                hudText(it.1, x: cx + 34, y: at(mid - 10, gameFont(10, .semibold)), maxW: cw - 40, size: 10, color: muted,
+                        minScale: 0.85) { gameFont($0, .semibold) }
+            } else {
+                // 矮的时候排成一行：图标 · 名字 …… 数字（数字靠右）
+                drawEmoji(it.0, at: NSPoint(x: cx + 14, y: mid), size: 16, flip: false)
+                let nf = gameMono(13.5, .heavy)
+                let nw = hudText(fmt(it.2), x: cx + cw - 8, y: at(mid, nf), maxW: cw - 70, size: 13.5, color: it.3, right: true,
+                                 minScale: 0.75) { gameMono($0, .heavy) }
+                hudText(it.1, x: cx + 28, y: at(mid, gameFont(10.5, .semibold)), maxW: cw - 28 - nw - 14, size: 10.5, color: muted,
+                        minScale: 0.8) { gameFont($0, .semibold) }
+            }
         }
     }
 }
@@ -4237,18 +4218,11 @@ final class SelectionView: NSView {
     var start: NSPoint?
     var current: NSPoint?
     var onDone: ((NSRect?) -> Void)?
-    /// 第一次打开游戏：显示欢迎卡片和演示动画；回车 / Esc = 用默认位置
-    var welcome = false
-    var showCard = false
-    /// 默认位置（这块屏幕上的坐标），画成虚线框
-    var suggest: NSRect?
-    var demoTimer: Timer?
-    let bornAt = Date()
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        if window == nil { stopWelcomeTimer() } else { startWelcomeTimer() }
-    }
+    var onRecommend: (() -> Void)?
+    var firstRun = false
+    var canKeep = true
+    private var recRect = NSRect.zero
+    private var keepRect = NSRect.zero
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -4260,20 +4234,8 @@ final class SelectionView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSGraphicsContext.current?.imageInterpolation = .high
-        NSColor(white: 0, alpha: welcome ? 0.38 : 0.22).setFill()
+        NSColor(white: 0, alpha: 0.32).setFill()
         bounds.fill()
-        if welcome && start == nil {
-            if showCard { drawWelcome() }
-            return
-        }
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: gameFont(20, .bold),
-            .foregroundColor: NSColor.white,
-        ]
-        let hint = lz("🐑 拖动鼠标圈出一块牧场（建议宽一点、矮一点）  ·  Esc 取消") as NSString
-        let sz = hint.size(withAttributes: attrs)
-        hint.draw(at: NSPoint(x: bounds.midX - sz.width / 2, y: bounds.maxY - 120), withAttributes: attrs)
         if let r = selRect {
             NSColor.clear.setFill()
             r.fill(using: .copy)
@@ -4283,28 +4245,79 @@ final class SelectionView: NSView {
             p.lineWidth = 2
             NSColor.systemGreen.setStroke()
             p.stroke()
-            let ok = r.width >= 300 && r.height >= 170
-            let label = "\(Int(r.width)) × \(Int(r.height))" + (ok ? "" : lz("（至少 300 × 170）")) as NSString
-            label.draw(at: NSPoint(x: r.minX + 4, y: r.maxY + 4), withAttributes: [
-                .font: gameFont(12), .foregroundColor: ok ? NSColor.white : NSColor.systemOrange,
+            let tooSmall = r.width < PastureSize.minW || r.height < PastureSize.minH
+            let small = r.width < PastureSize.recW || r.height < PastureSize.recH
+            let note = tooSmall ? lz("太小了：至少 {0} × {1}", Int(PastureSize.minW), Int(PastureSize.minH))
+                : (small ? lz("能用，但设置页会有点挤") : lz("👍 推荐大小"))
+            let label = "\(Int(r.width)) × \(Int(r.height))  ·  " + note as NSString
+            label.draw(at: NSPoint(x: r.minX + 4, y: r.maxY + 6), withAttributes: [
+                .font: gameFont(14, .bold), .foregroundColor: tooSmall ? NSColor.systemOrange : (small ? NSColor.systemYellow : NSColor.systemGreen),
             ])
         }
+        // 引导卡
+        let cw = min(640, bounds.width - 80)
+        let ch: CGFloat = firstRun ? 186 : 150
+        let card = NSRect(x: bounds.midX - cw / 2, y: bounds.maxY - 100 - ch, width: cw, height: ch)
+        parchment(card, radius: 16)
+        let brown = rgb(0.35, 0.2, 0.05), ink = rgb(0.25, 0.16, 0.06)
+        let title = firstRun ? lz("🐑 先给你的羊群圈一块地") : lz("🗺 重新圈地")
+        (title as NSString).draw(at: NSPoint(x: card.minX + 20, y: card.maxY - 40), withAttributes: [.font: handFont(22), .foregroundColor: brown])
+        var lines = [lz("按住鼠标，在屏幕上拖出一个长方形，松开就在这里放羊"),
+                     lz("建议 {0} × {1} 以上（宽一点、矮一点）；最小 {2} × {3}", Int(PastureSize.recW), Int(PastureSize.recH), Int(PastureSize.minW), Int(PastureSize.minH))]
+        if firstRun { lines.append(lz("牧场是一个普通窗口：按住空白处能拖动，右下角「🗺 圈地」能重新圈，🙈 能藏起来")) }
+        var y = card.maxY - 66
+        for l in lines {
+            (l as NSString).draw(at: NSPoint(x: card.minX + 22, y: y), withAttributes: [.font: gameFont(13, .semibold), .foregroundColor: ink])
+            y -= 22
+        }
+        // 按钮
+        let bf = gameFont(13, .heavy)
+        let rt = lz("✨ 用推荐大小")
+        let rw = (rt as NSString).size(withAttributes: [.font: bf]).width + 36
+        recRect = NSRect(x: card.minX + 20, y: card.minY + 14, width: rw, height: 32)
+        let rf = inkButton(recRect, top: rgb(0.47, 0.82, 0.34), bottom: rgb(0.24, 0.56, 0.16), edge: rgb(0.12, 0.33, 0.08), seed: 3)
+        inkText(rt, center: NSPoint(x: rf.midX, y: rf.midY), font: bf, color: .white, outline: rgb(0.12, 0.33, 0.08))
+        keepRect = .zero
+        if canKeep {
+            let kt = firstRun ? lz("保持现在的位置") : lz("取消")
+            let kw = (kt as NSString).size(withAttributes: [.font: bf]).width + 36
+            keepRect = NSRect(x: recRect.maxX + 12, y: recRect.minY, width: kw, height: 32)
+            let kf = inkButton(keepRect, top: rgb(0.99, 0.94, 0.82), bottom: rgb(0.87, 0.77, 0.58), edge: rgb(0.5, 0.33, 0.15), seed: 5)
+            inkText(kt, center: NSPoint(x: kf.midX, y: kf.midY), font: bf, color: rgb(0.32, 0.18, 0.06), outline: nil)
+        }
+        let esc = canKeep ? lz("Esc = {0}", firstRun ? lz("保持现在的位置") : lz("取消")) : lz("Esc = 用推荐大小")
+        let es = (esc as NSString).size(withAttributes: [.font: gameFont(11, .semibold)])
+        (esc as NSString).draw(at: NSPoint(x: card.maxX - 20 - es.width, y: card.minY + 22),
+                               withAttributes: [.font: gameFont(11, .semibold), .foregroundColor: rgb(0.45, 0.32, 0.18)])
     }
 
     override func mouseDown(with event: NSEvent) {
-        start = convert(event.locationInWindow, from: nil)
+        let p = convert(event.locationInWindow, from: nil)
+        if recRect.contains(p) {
+            let cb = onRecommend
+            DispatchQueue.main.async { cb?() }
+            return
+        }
+        if keepRect.contains(p) {
+            let cb = onDone
+            DispatchQueue.main.async { cb?(nil) }
+            return
+        }
+        start = p
         current = start
         needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard start != nil else { return }
         current = convert(event.locationInWindow, from: nil)
         needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
+        guard start != nil else { return }
         current = convert(event.locationInWindow, from: nil)
-        guard let r = selRect, r.width >= 300, r.height >= 170, let win = window else {
+        guard let r = selRect, r.width >= PastureSize.minW, r.height >= PastureSize.minH, let win = window else {
             start = nil; current = nil; needsDisplay = true
             return
         }
@@ -4314,9 +4327,14 @@ final class SelectionView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 || (welcome && (event.keyCode == 36 || event.keyCode == 76)) {   // Esc；欢迎模式下回车 = 用默认位置
-            let cb = onDone
-            DispatchQueue.main.async { cb?(nil) }
+        if event.keyCode == 53 {   // Esc
+            if canKeep {
+                let cb = onDone
+                DispatchQueue.main.async { cb?(nil) }
+            } else {
+                let cb = onRecommend
+                DispatchQueue.main.async { cb?() }
+            }
         }
     }
 }
@@ -4328,20 +4346,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var pastureWindow: NSPanel?
     var pastureView: PastureView?
     var overlays: [NSWindow] = []
-    var selectingWelcome = false
     var timer: Timer?
     var last = Date()
     var titleAcc = 0.0
+    private var lastStatusTitle: String?
     var saveAcc = 0.0
     var pastureHidden = false
     var lastFront: Bool?
     var frameCount = 0
     var wealthWindow: NSWindow?
     var wealthView: WealthView?
+    /// 打开大面板时窗口被临时放大：原来的位置和大小
+    var pastureBaseFrame: NSRect?
+    var settingFrame = false
+    var tutorialAfterArea = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Notifier.shared.setup()
-        Notifier.shared.onClick = { [weak self] in self?.notificationClicked() }
+        Notifier.shared.onClick = { [weak self] in self?.peek() }
         g.onNotify = { [weak self] t, b in
             // AI 托管时不发系统通知（卸任那一条除外：那时托管已经结束）
             if self?.g.aiControl != true { Notifier.shared.send(t, b) }
@@ -4386,24 +4408,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard !AIManager.shared.acting else { return }   // AI 选的卡片想开窗口：不弹
             self?.showWealth(tab: 8)
         }
-        // 天灾、大劫、狼来了：游戏窗口一律不自己弹出来，只在右上角小图标上闪感叹号、响一声
-        g.onPeek = { }
+        g.onPeek = { [weak self] in
+            // AI 托管时，天灾、大劫也不把牧场叫到最前面
+            guard let self = self, !self.g.aiControl else { return }
+            self.peekFor(seconds: 30)
+        }
         g.onSnapshot = { [weak self] in self?.snapshotPasture() }
         g.onShareMenu = { [weak self] in
             guard !AIManager.shared.acting else { return }
             self?.showShareMenuAtMouse()
         }
         g.onSettingAction = { [weak self] a, v in self?.handleSetting(a, v) }
-        g.onWolf = { }
-        // 接上 / 拔掉外接屏、窗口挪到别的屏：图标缓存按新分辨率重画
-        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
-            RenderScale.clearCaches()
+        g.openWealthTab = { [weak self] tab in
+            guard !AIManager.shared.acting else { return }
+            self?.showWealth(tab: tab)
         }
-        NotificationCenter.default.addObserver(forName: NSWindow.didChangeBackingPropertiesNotification, object: nil, queue: .main) { _ in
-            RenderScale.clearCaches()
+        g.onWolf = { [weak self] in
+            // AI 托管时由经理人去赶狼，牧场不浮上来打扰你
+            guard let self = self, self.g.s.wolfPopUp, !self.g.aiControl else { return }
+            self.peekFor(seconds: 10)
         }
         g.load()
-        g.ensureSlots()
         buildMainMenu()
         setupAI()
         applyDockPolicy()
@@ -4430,25 +4455,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
-        let firstRun = g.s.pasture == nil
-        if firstRun {
-            // 第一次打开：先让玩家在屏幕上圈一块地方，圈好了再开始新手引导
-            g.s.winVersion = 1
-            DispatchQueue.main.async { [weak self] in self?.beginSelection(welcome: true) }
-        } else {
-            var rect = defaultRect()
-            if let p = g.s.pasture, p.count == 4 {
-                let r = NSRect(x: p[0], y: p[1], width: p[2], height: p[3])
-                if NSScreen.screens.contains(where: { $0.frame.intersects(r) }) { rect = r }
+        var rect = defaultRect()
+        let hadPasture = g.s.pasture != nil
+        if let p = g.s.pasture, p.count == 4 {
+            let r = NSRect(x: p[0], y: p[1], width: p[2], height: p[3])
+            if NSScreen.screens.contains(where: { $0.frame.intersects(r) }) { rect = r }
+        }
+        g.s.pasture = [Double(rect.origin.x), Double(rect.origin.y), Double(rect.width), Double(rect.height)]
+        showPasture(rect)
+        let needTutorial = !g.s.tutorialDone || g.s.tutorialVersion < MQ.tutorialVersion
+        if StoreShotsCLI.on {
+            // 命令行截图（store_shots.sh）：不弹圈地和新手引导，等画面画好就截
+            #if DEBUG
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.runStoreShotsCLI() }
+            #endif
+        } else if !g.s.areaChosen {
+            // 第一次启动：先引导在屏幕上圈一块地，圈好再开始新手引导
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                self?.tutorialAfterArea = needTutorial
+                self?.startSelection(firstRun: true, keep: hadPasture)
             }
-            g.s.pasture = [Double(rect.origin.x), Double(rect.origin.y), Double(rect.width), Double(rect.height)]
-            showPasture(rect)
-            if !g.s.tutorialDone || g.s.tutorialVersion < MQ.tutorialVersion {
-                g.startTutorial()
-            } else if g.s.winVersion < 1 {
-                g.queueChoice(g.windowModeCard(), after: 5)
-            }
-            g.s.winVersion = 1
+        } else if needTutorial {
+            g.startTutorial()
         }
 
         let t = Timer(timeInterval: 1.0 / 30, target: self, selector: #selector(step), userInfo: nil, repeats: true)
@@ -4475,7 +4503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         frameCount += 1
         if frameCount % 15 == 0 { checkWatching() }
         updateHideBadge()
-        if frameCount % 15 == 7 { autoCollapseCheck() }
+        if frameCount % 15 == 0 { autoCollapseCheck() }   // 30 帧/秒：每半秒查一次
         if !pastureHidden, g.isBusy || frameCount % 2 == 0, let w = pastureWindow, w.occlusionState.contains(.visible) {
             pastureView?.needsDisplay = true
         }
@@ -4490,29 +4518,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func updateTitle() {
-        var t = g.aiControl ? "🤖" : ""
-        if g.wolfActive { t += "🐺" }
-        if g.choice != nil { t += "📜" }
-        t += g.riskBadge
-        if g.marketOpen { t += "🛒" }
-        if g.hungry { t += "😣" }
-        t += "🐑\(g.s.sheep.count) 💰\(g.s.coins)"
-        statusItem.button?.title = t
+        var parts: [String] = []
+        if g.aiControl { parts.append("🤖") }
+        if g.paused || !g.lockReasons.isEmpty { parts.append("⏸") }
+        if g.sharkLoanTotal > 0 { parts.append("💀") }
+        if g.wolfActive { parts.append("🐺") }
+        if g.choice != nil { parts.append("📜") }
+        if !g.riskBadge.isEmpty { parts.append(g.riskBadge) }
+        if g.marketOpen { parts.append("🛒") }
+        if g.hungry { parts.append("😣") }
+        parts.append("🐑\u{2009}\(g.s.sheep.count)")
+        parts.append("💰\u{2009}\(g.s.coins)")
+        let title = parts.joined(separator: "  ")
+        if let button = statusItem.button, lastStatusTitle != title {
+            button.attributedTitle = gameAttributedText(title, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)])
+            button.setAccessibilityLabel(title)
+            lastStatusTitle = title
+        }
         updateDockBadge()
     }
 
-    // MARK: 牧场窗口：默认在屏幕底部（普通窗口，可以拖动）
-    func defaultRect() -> NSRect {
-        let v = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-        let h = min(260, max(190, v.height * 0.25))
-        return NSRect(x: v.minX + 10, y: v.minY + 6, width: v.width - 20, height: h)
-    }
+    // MARK: 牧场窗口：默认在屏幕底部、所有窗口后面
+    func defaultRect() -> NSRect { recommendedRect() }
 
-    var wantsFront: Bool { g.s.pinnedOnTop || g.tutorialStep != nil || g.rulesOpen || g.wealthOpen || g.mainOpen || g.settingsOpen || g.awayOpen || Date() < g.peekUntil }
+    var wantsFront: Bool { g.s.pinnedOnTop || g.tutorialStep != nil || g.rulesOpen || g.wealthOpen || g.mainOpen || g.settingsOpen || g.awayOpen || g.alertsOpen || Date() < g.peekUntil }
 
     func showPasture(_ r: NSRect) {
         if pastureWindow == nil {
-            // 普通窗口：和别的窗口一样排在中间，点它就到最前面
+            // 普通窗口：可以被别的窗口盖住，点它就到前面；按住空白处能拖动
             let w = PastureWindow(contentRect: r, styleMask: [.borderless], backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false
             w.hidesOnDeactivate = false
@@ -4521,8 +4554,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             w.isOpaque = false
             w.backgroundColor = .clear
             w.hasShadow = true
-            w.level = .normal
+            w.isMovable = true
+            w.minSize = NSSize(width: PastureSize.minW, height: PastureSize.minH)
             w.collectionBehavior = [.managed, .participatesInCycle, .fullScreenAuxiliary]
+            w.delegate = self
             let v = PastureView(frame: NSRect(origin: .zero, size: r.size))
             v.autoresizingMask = [.width, .height]
             v.game = g
@@ -4530,8 +4565,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pastureWindow = w
             pastureView = v
         }
-        pastureWindow?.setFrame(r, display: true)
-        g.size = r.size
+        pastureBaseFrame = nil
+        setPastureFrame(r)
         pastureHidden = false
         applyLevel()
     }
@@ -4540,11 +4575,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let w = pastureWindow else { return }
         let front = wantsFront
         lastFront = front
-        // 平时是普通窗口；置顶、看一眼、引导、面板打开时浮在最前
+        // 平时是普通窗口；置顶、看一眼、打开面板时浮到最前
         w.level = front ? .floating : .normal
-        w.ignoresMouseEvents = g.s.clickThrough && g.tutorialStep == nil && !g.settingsOpen && !g.awayOpen
-        // 只在需要浮到最前、或者刚显示出来时往前放；别的时候不去抢别人窗口的位置
+        w.ignoresMouseEvents = g.s.clickThrough && g.tutorialStep == nil && !g.settingsOpen && !g.awayOpen && !g.alertsOpen
         if !pastureHidden && (front || !w.isVisible) { w.orderFrontRegardless() }
+        fitPastureForPanels()
     }
 
     @objc func peek() { peekFor(seconds: 30) }
@@ -4556,15 +4591,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // MARK: 圈地
-    @objc func startSelection() { beginSelection(welcome: false) }
-
-    func beginSelection(welcome: Bool) {
+    func startSelection(firstRun: Bool = false, keep: Bool = true) {
         endSelection()
-        selectingWelcome = welcome
         NSApp.activate(ignoringOtherApps: true)
-        let mouseAt = NSEvent.mouseLocation
-        let cardScreen = NSScreen.screens.first(where: { $0.frame.contains(mouseAt) }) ?? NSScreen.main ?? NSScreen.screens.first
-        let def = defaultRect()
         for screen in NSScreen.screens {
             let w = OverlayWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false
@@ -4573,10 +4602,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             w.backgroundColor = .clear
             w.setFrame(screen.frame, display: false)
             let v = SelectionView(frame: NSRect(origin: .zero, size: screen.frame.size))
-            v.welcome = welcome
-            v.showCard = welcome && screen == cardScreen
-            if welcome && screen.frame.intersects(def) { v.suggest = def.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY) }
+            v.firstRun = firstRun
+            v.canKeep = keep
             v.onDone = { [weak self] rect in self?.finishSelection(rect) }
+            v.onRecommend = { [weak self] in
+                guard let self = self else { return }
+                self.finishSelection(self.recommendedRect())
+            }
             w.contentView = v
             w.orderFrontRegardless()
             overlays.append(w)
@@ -4589,20 +4621,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func finishSelection(_ rect: NSRect?) {
-        let welcome = selectingWelcome
-        selectingWelcome = false
         endSelection()
-        if welcome {
-            // 第一次打开：没圈（回车 / Esc）就用默认位置；圈好了再开始新手引导
-            setPasture(rect ?? defaultRect())
-            pastureWindow?.makeKeyAndOrderFront(nil)
-            g.say(rect == nil ? lz("🌾 牧场放在屏幕底部了，随时可以拖动") : lz("🌾 新牧场圈好啦！羊群上限 {0} 只", g.capacity), 6)
-            if !g.s.tutorialDone || g.s.tutorialVersion < MQ.tutorialVersion { g.startTutorial() }
-            return
+        let first = !g.s.areaChosen
+        g.s.areaChosen = true
+        if let r = rect {
+            setPasture(r)
+            g.say(lz("🌾 新牧场圈好啦！羊群上限 {0} 只", g.capacity) + (first ? lz(" · 按住空白处可以拖动它") : ""))
+        } else {
+            g.save()
+            if pastureHidden { showPastureAgain() }
         }
-        guard let r = rect else { return }
-        setPasture(r)
-        g.say(lz("🌾 新牧场圈好啦！羊群上限 {0} 只", g.capacity))
+        if tutorialAfterArea {
+            tutorialAfterArea = false
+            g.startTutorial()
+        }
     }
 
     func setPasture(_ r: NSRect) {
@@ -4619,7 +4651,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: 菜单
     @discardableResult
     func add(_ menu: NSMenu, _ title: String, _ sel: Selector?, enabled: Bool = true, on: Bool = false, tag: Int = 0) -> NSMenuItem {
-        let it = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+        let it = gameMenuItem(title, action: sel)
         it.target = self
         it.isEnabled = enabled
         it.state = on ? .on : .off
@@ -4629,7 +4661,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func submenu(_ menu: NSMenu, _ title: String, _ build: (NSMenu) -> Void) {
-        let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let parent = gameMenuItem(title, action: nil)
         let sub = NSMenu()
         sub.autoenablesItems = false
         build(sub)
@@ -4742,7 +4774,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         add(menu, g.aiControl ? lz("🤖 AI 经理人在经营（点开看）") : lz("🤖 AI 经理人 · 大模型评测"), #selector(openAITab))
         add(menu, lz("🎯 人生主线（") + (g.mainComplete ? lz("已圆满") : lz("第 {0} 章 · {1}", g.mainChapter + 1, g.mainCurrent?.title ?? "")) + lz("）"), #selector(openMainQuest))
-        let shareParent = NSMenuItem(title: lzk("📤 分享我的草原人生"), action: nil, keyEquivalent: "")
+        let shareParent = gameMenuItem(lzk("📤 分享我的草原人生"), action: nil)
         shareParent.submenu = makeShareMenu(target: self, action: #selector(shareTagged(_:)))
         menu.addItem(shareParent)
         submenu(menu, lz("❓ 帮助")) { sub in
@@ -4758,8 +4790,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // ④ 牧场窗口 + 设置
         add(menu, lz("👀 看一眼牧场（浮到最前 30 秒）"), #selector(peek))
         add(menu, pastureHidden ? lz("显示牧场") : lz("暂时隐藏牧场"), #selector(toggleHidden))
+        add(menu, lz("🗺 重新圈地"), #selector(startSelectionMenu))
         add(menu, lz("⚙️ 设置…（牧场 · 玩法 · 季节 · 语言）"), #selector(openSettingsMenu))
-        add(menu, lz("💾 存档…（{0} 个）", Slots.metas.count), #selector(openSlotsMenu))
         #if DEBUG
         // 测试工具只在开发版里有，上架版（bash build.sh mas）不编译进去
         submenu(menu, lz("🧪 测试工具")) { sub in
@@ -4768,8 +4800,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(sub, lz("🧪 立刻来一场人生大劫（测试用）"), #selector(testCatastrophe))
             add(sub, lz("🧪 快进 10 岁（测试用）"), #selector(skipTenYears), enabled: !g.s.retired)
             add(sub, lz("🧪 立刻出今日账单（测试用）"), #selector(testDaily))
-            sub.addItem(.separator())
-            add(sub, lz("📸 生成 App Store 截图（当前语言）"), #selector(makeStoreShots))
         }
         #endif
         addLanguageMenu(menu)
@@ -4886,7 +4916,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func togglePause() {
         g.paused.toggle()
         if !g.paused && g.wolfActive { g.wolfDeadline = Date().addingTimeInterval(g.wolfGraceSecs) }
-        g.say(g.paused ? lz("⏸ 羊儿们原地休息中") : lz("▶️ 继续放羊！"))
+        if g.paused {
+            g.say(lz("⏸ 暂停了：狼不来、账单不涨、人生时钟停住"), 6)
+            g.diary(lz("⏸ 暂停了游戏"))
+        } else {
+            g.say(lz("▶️ 继续放羊！"))
+        }
+        updateTitle()
     }
 
     @objc func resetGame() {
@@ -4894,7 +4930,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = lz("重新开始？")
-        alert.informativeText = lz("当前存档的羊群、金币、称号和任务会清空（牧场位置和设置保留）。想保留现在的进度，先在 ⚙️ 设置 →「💾 存档」里新建一个。")
+        alert.informativeText = lz("羊群、金币、称号和任务会清空（牧场位置和设置保留）。")
         alert.addButton(withTitle: lz("重新开始"))
         alert.addButton(withTitle: lz("取消"))
         if alert.runModal() == .alertFirstButtonReturn {

@@ -85,11 +85,11 @@ enum SheepArt {
 
     static func drawUnit(lamb: Bool, wool w: Int, pose: Int, phase: CGFloat, px: CGFloat) {
         let lw = max(px, 1.0 / 30)
-        let ink = rgb(0.42, 0.37, 0.35)
+        let ink = rgb(0.34, 0.29, 0.25)
         let f = woolScale[min(2, max(0, w))]
-        let woolColors = [rgb(0.96, 0.89, 0.86), rgb(0.95, 0.93, 0.89), rgb(0.97, 0.96, 0.93)]
+        let woolColors = [rgb(0.91, 0.78, 0.72), rgb(0.91, 0.865, 0.77), rgb(0.93, 0.885, 0.79)]
         let woolC = woolColors[min(2, max(0, w))]
-        let hi = NSColor.white
+        let hi = rgb(1, 0.979, 0.913)
         let faceC = lamb ? rgb(0.36, 0.31, 0.30) : rgb(0.24, 0.21, 0.22)
         let earC = lamb ? rgb(0.3, 0.26, 0.26) : rgb(0.17, 0.15, 0.16)
         let legC = rgb(0.28, 0.24, 0.24), legFar = rgb(0.2, 0.17, 0.17), hoof = rgb(0.1, 0.08, 0.08)
@@ -126,7 +126,7 @@ enum SheepArt {
         woolC.setFill()
         for c in circles { artOval(c.0, c.1, c.2, c.2).fill() }
         hi.setFill()
-        for c in circles { artOval(c.0 - 0.01, c.1 + 0.025, c.2 * 0.72, c.2 * 0.72).fill() }
+        for c in circles { artOval(c.0 - 0.014, c.1 + 0.044, c.2 * 0.86, c.2 * 0.74).fill() }
         if !sleep {
             leg(-0.26, a, false)
             leg(0.15, -a, false)

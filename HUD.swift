@@ -1,24 +1,28 @@
 // 放羊 · 牧场顶部几块信息面板的尺寸和排版工具
 // 英文、法文比中文长：面板会加宽一些；所有文字先量宽度再画，放不下先缩小字号，再截断成「…」
-// 图标（emoji）和文字分开画，按量出来的宽度摆放，不会互相压住
+// 图标和文字用同一套宽度度量，确保换用牧场图标后仍然对齐。
 import Cocoa
 
 enum HUD {
     static let wide = Lang.current != .zh
 
-    /// 右上角金币面板
-    static let coinW: CGFloat = 132
+    /// 右上角金币面板：最窄 coinMinW，数字变长时跟着加宽（每帧量一次，最宽 coinMaxW）
+    static let coinMinW: CGFloat = 132
+    static let coinMaxW: CGFloat = 210
+    static var coinW: CGFloat = coinMinW
     /// 金币左边的羊价面板
     static let tickerW: CGFloat = wide ? 150 : 132
-    /// 金币下面的现金流面板
-    static let finW: CGFloat = wide ? 200 : 150
+    /// 金币下面的现金流面板：同样按内容加宽
+    static let finMinW: CGFloat = wide ? 200 : 150
+    static let finMaxW: CGFloat = 260
+    static var finW: CGFloat = finMinW
     static let finH: CGFloat = 54
 
     /// 左上角等级面板里文字区的宽度
     static func statusPW(_ W: CGFloat) -> CGFloat { W < 420 ? 118 : (wide && W >= 640 ? 214 : 170) }
     /// 等级面板下面的主线卷轴
     static func trackerW(_ W: CGFloat) -> CGFloat { W < 420 ? 164 : (wide && W >= 640 ? 260 : 226) }
-    static let trackerH: CGFloat = 42
+    static let trackerH: CGFloat = 52
     /// 牧场太窄时不显示羊价面板
     static func showTicker(_ W: CGFloat) -> Bool { W >= (wide ? 700 : 640) }
 }
@@ -30,11 +34,11 @@ func hudFit(_ s: String, _ maxW: CGFloat, size: CGFloat = 12, minScale: CGFloat 
     let lowest = size * minScale
     while true {
         let f = font(sz)
-        let w = (s as NSString).size(withAttributes: [.font: f]).width
+        let w = GameIcons.textSize(s, with: [.font: f]).width
         if w <= maxW { return (s, f, w) }
         if sz - 0.5 < lowest {
             let t = fitLine(s, f, maxW)
-            return (t, f, (t as NSString).size(withAttributes: [.font: f]).width)
+            return (t, f, GameIcons.textSize(t, with: [.font: f]).width)
         }
         sz -= 0.5
     }
@@ -49,9 +53,12 @@ func hudText(_ s: String, x: CGFloat, y: CGFloat, maxW: CGFloat, size: CGFloat, 
     // 字号缩小了就往上挪一点，保持和原来同一条中线
     let full = font(size)
     let dy = ((full.ascender - full.descender) - (f.ascender - f.descender)) / 2
-    (t as NSString).draw(at: NSPoint(x: right ? x - w : x, y: y + dy), withAttributes: [.font: f, .foregroundColor: color])
+    GameIcons.drawText(t, at: NSPoint(x: right ? x - w : x, y: y + dy), with: [.font: f, .foregroundColor: color])
     return w
 }
+
+/// 量一行字按原字号要多宽（给面板算宽度用）
+func hudWidth(_ s: String, _ f: NSFont) -> CGFloat { ceil(GameIcons.textSize(s, with: [.font: f]).width) }
 
 /// 用 draw(at:) 画在 y 处的一行字，它的视觉中线（给旁边的图标对齐用）
 func hudMid(_ y: CGFloat, _ f: NSFont) -> CGFloat { y - f.descender + f.capHeight / 2 }

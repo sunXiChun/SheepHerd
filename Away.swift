@@ -116,8 +116,10 @@ extension Game {
             sfx("Sosumi", 0.35)
         } else {
             let ds = a.sheep1 - a.sheep0, dc = a.coins1 - a.coins0
-            banner(lz("📮 你不在的 {0} 分钟里：发生了 {1} 件事\n🐑 {2} · 💰 {3}\n点牧场上的 📮 看看", mins, a.events,
-                      (ds >= 0 ? "+" : "") + "\(ds)", (dc >= 0 ? "+" : "") + fmt(dc)), 6)
+            let s = lz("📮 你不在的 {0} 分钟里：发生了 {1} 件事\n🐑 {2} · 💰 {3}\n点牧场上的 📮 看看", mins, a.events,
+                       (ds >= 0 ? "+" : "") + "\(ds)", (dc >= 0 ? "+" : "") + fmt(dc))
+            // 刚显示过「自动暂停」的横幅：这条改成气泡，别把它盖掉
+            if Date().timeIntervalSince(bannerBorn) < bannerLife { say(s.replacingOccurrences(of: "\n", with: " · "), 8) } else { banner(s, 6) }
         }
     }
 
@@ -173,20 +175,15 @@ extension PastureView {
         let bad = n > 0 && g.feedUnseenBad
         let k: CGFloat = bad ? 0.07 * sin(t * 5) : 0
         let c = r.insetBy(dx: 4 - r.width * k / 2, dy: 4 - r.height * k / 2)
-        rgb(0.45, 0.25, 0.1).setFill()
-        NSBezierPath(ovalIn: c.offsetBy(dx: 0, dy: -2)).fill()
-        let face = NSBezierPath(ovalIn: c)
         let hover = g.hoverPoint.map { r.contains($0) } ?? false
-        NSGradient(colors: hover ? [rgb(1, 0.92, 0.75), rgb(0.95, 0.7, 0.4)] : [rgb(1, 0.88, 0.65), rgb(0.88, 0.6, 0.32)])?.draw(in: face, angle: -90)
-        inkStroke(face, inkBrown, 1.8)
-        drawEmoji("📮", at: NSPoint(x: c.midX, y: c.midY), size: 14, flip: false)
+        iconButton("📮", in: c, accent: rgb(0.88, 0.62, 0.47), hover: hover, active: g.awayOpen)
         if n > 0 {
             let s = n > 99 ? "99+" : "\(n)"
             let f = gameFont(9, .heavy)
             let w = max(15, (s as NSString).size(withAttributes: [.font: f]).width + 7)
             let br = NSRect(x: c.maxX - w * 0.55, y: c.maxY - 9, width: w, height: 15)
             let bp = NSBezierPath(roundedRect: br, xRadius: 7.5, yRadius: 7.5)
-            (bad ? NSColor.systemRed : rgb(0.9, 0.45, 0.1)).setFill()
+            (bad ? rgb(0.72, 0.25, 0.20) : rgb(0.66, 0.36, 0.14)).setFill()
             bp.fill()
             NSColor.white.setStroke()
             bp.lineWidth = 1.2
@@ -223,39 +220,34 @@ extension PastureView {
 
     func drawAway(_ g: Game, t: CGFloat) {
         let W = bounds.width, H = bounds.height
-        NSColor(white: 0, alpha: 0.35).setFill()
+        PastureUI.woodShadow.withAlphaComponent(0.42).setFill()
         bounds.fill(using: .sourceOver)
         let cw = min(860, W - 20), ch = H - 14
         let card = NSRect(x: (W - cw) / 2, y: 7, width: cw, height: ch)
         awayCardRect = card
         awayHits = []
         parchment(card, radius: 14)
-        let brown = rgb(0.35, 0.2, 0.05), ink = rgb(0.22, 0.13, 0.05), soft = rgb(0.45, 0.32, 0.18)
+        let brown = PastureUI.ink, soft = PastureUI.mutedInk
         let red = rgb(0.75, 0.18, 0.1), green = rgb(0.18, 0.5, 0.12)
 
         // 标题栏
         let ty = card.maxY - 30
-        hudText(lz("📮 你不在的时候"), x: card.minX + 14, y: ty + 3, maxW: 260, size: 14.5, color: brown) { handFont($0) }
         awayCloseRect = NSRect(x: card.maxX - 32, y: ty, width: 22, height: 22)
-        let cbp = wobblyPath(awayCloseRect, radius: 11, amp: 0.4, seed: 9)
-        rgb(0.85, 0.55, 0.2).setFill()
-        cbp.fill()
-        inkStroke(cbp, inkBrown, 1.6)
-        centered("✕", in: awayCloseRect, size: 12, color: .white)
+        let hovered = g.hoverPoint
+        overlayTab("✕", in: awayCloseRect, hover: hovered.map(awayCloseRect.contains) ?? false, size: 12)
+        overlayDivider(card, y: ty - 5)
         // 小按钮：看日记 / 清空
         let bf = gameFont(10.5, .heavy)
         var bx = awayCloseRect.minX - 8
         for (title, act) in [(lz("🧹 清空"), "clear"), (lz("📖 完整日记"), "diary")] {
-            let w = (title as NSString).size(withAttributes: [.font: bf]).width + 16
+            let w = GameIcons.textSize(title, with: [.font: bf]).width + 18
             let r = NSRect(x: bx - w, y: ty, width: w, height: 22)
-            let p = wobblyPath(r, radius: 9, amp: 0.4, seed: Int(r.minX))
-            rgb(0.96, 0.88, 0.7).setFill()
-            p.fill()
-            inkStroke(p, inkBrown.withAlphaComponent(0.6), 1.1)
-            centered(title, in: r, size: 10.5, color: soft, weight: .heavy)
+            overlayTab(title, in: r, hover: hovered.map(r.contains) ?? false, size: 10.5)
             awayHits.append((r, act))
             bx = r.minX - 6
         }
+        hudText(lz("📮 你不在的时候"), x: card.minX + 14, y: ty + 3,
+                maxW: bx - card.minX - 18, size: 14.5, color: brown) { handFont($0) }
 
         let area = NSRect(x: card.minX + 14, y: card.minY + 10, width: cw - 28, height: ty - 8 - (card.minY + 10))
         let wide = cw >= 640
@@ -266,8 +258,12 @@ extension PastureView {
                          : NSRect(x: area.minX, y: area.minY, width: area.width, height: sumR.minY - 8 - area.minY)
 
         // ① 离开报告
-        rgb(0.55, 0.38, 0.15, 0.08).setFill()
-        NSBezierPath(roundedRect: sumR.insetBy(dx: -4, dy: 0), xRadius: 10, yRadius: 10).fill()
+        let summary = NSBezierPath(roundedRect: sumR.insetBy(dx: -4, dy: 0), xRadius: 9, yRadius: 9)
+        PastureUI.paperShadow.withAlphaComponent(0.60).setFill()
+        summary.fill()
+        PastureUI.mutedInk.withAlphaComponent(0.24).setStroke()
+        summary.lineWidth = 1
+        summary.stroke()
         var y = sumR.maxY - 20
         let lineH: CGFloat = wide ? 19 : 16
         func row(_ s: String, _ c: NSColor, _ size: CGFloat = 11.5, _ w: NSFont.Weight = .bold) {
@@ -285,7 +281,7 @@ extension PastureView {
             y -= 3
             func delta(_ icon: String, _ name: String, _ v0: Int, _ v1: Int) {
                 let d = v1 - v0
-                row("\(icon) \(name)  \(fmt(v0)) → \(fmt(v1))  (\(d >= 0 ? "+" : "")\(fmt(d)))", d < 0 ? red : (d > 0 ? green : ink), 12, .heavy)
+                row("\(icon) \(name)  \(fmt(v0)) → \(fmt(v1))  (\(d >= 0 ? "+" : "")\(fmt(d)))", d < 0 ? red : (d > 0 ? green : brown), 12, .heavy)
             }
             delta("🐑", lz("羊"), a.sheep0, a.sheep1)
             delta("💰", lz("金币"), a.coins0, a.coins1)
@@ -327,16 +323,16 @@ extension PastureView {
         for it in items.dropFirst(g.awayPage * per).prefix(per) {
             let fresh = g.awayFresh.contains(it.t)
             if fresh {
-                rgb(1, 0.85, 0.4, 0.35).setFill()
+                PastureUI.honey.withAlphaComponent(0.28).setFill()
                 NSBezierPath(roundedRect: NSRect(x: listR.minX - 4, y: ly - 3, width: listR.width + 8, height: rowH), xRadius: 6, yRadius: 6).fill()
-                NSColor.systemRed.setFill()
-                NSBezierPath(ovalIn: NSRect(x: listR.minX, y: ly + 4, width: 7, height: 7)).fill()
+                red.setFill()
+                NSBezierPath(ovalIn: NSRect(x: listR.minX + 1, y: ly + 5, width: 5, height: 5)).fill()
             }
             let when = it.t >= today ? tf.string(from: Date(timeIntervalSince1970: it.t)) : df.string(from: Date(timeIntervalSince1970: it.t))
             let ww = hudText(when + lz(" · {0}岁", it.age), x: listR.minX + 12, y: ly, maxW: 120, size: 9.5, color: soft) { gameMono($0, .semibold) }
             let line = lzShow(it.text).replacingOccurrences(of: "\n", with: "  ") + (it.n > 1 ? " ×\(it.n)" : "")
             hudText(line, x: listR.minX + 12 + max(ww, 84) + 8, y: ly, maxW: listR.maxX - (listR.minX + 12 + max(ww, 84) + 8), size: 11,
-                    color: it.bad ? red : ink, minScale: 0.9) { gameFont($0, fresh ? .heavy : .medium) }
+                    color: it.bad ? red : brown, minScale: 0.9) { gameFont($0, fresh ? .heavy : .medium) }
             ly -= rowH
         }
         // 翻页
@@ -344,11 +340,7 @@ extension PastureView {
             let by = listR.minY + 2
             let pr = NSRect(x: listR.minX, y: by, width: 74, height: 22), nr = NSRect(x: listR.maxX - 74, y: by, width: 74, height: 22)
             for (r, title, act, on) in [(pr, lz("◀ 较新"), "prev", g.awayPage > 0), (nr, lz("较早 ▶"), "next", g.awayPage < pages - 1)] {
-                let p = wobblyPath(r, radius: 9, amp: 0.4, seed: Int(r.minX))
-                (on ? rgb(0.96, 0.85, 0.6) : rgb(0.9, 0.86, 0.78)).setFill()
-                p.fill()
-                inkStroke(p, inkBrown.withAlphaComponent(on ? 0.7 : 0.3), 1.1)
-                centered(title, in: r, size: 10.5, color: on ? soft : soft.withAlphaComponent(0.4), weight: .heavy)
+                overlayTab(title, in: r, hover: hovered.map(r.contains) ?? false, enabled: on, size: 10.5)
                 if on { awayHits.append((r, act)) }
             }
             centered("\(g.awayPage + 1) / \(pages)", in: NSRect(x: listR.midX - 40, y: by, width: 80, height: 22), size: 10.5, color: soft, weight: .bold)
@@ -362,6 +354,7 @@ extension AppDelegate {
         let types: [CGEventType] = [.mouseMoved, .keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel, .leftMouseDragged]
         let idle = types.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? 0
         let visible = !pastureHidden && (pastureWindow?.occlusionState.contains(.visible) ?? false) && g.lockReasons.isEmpty
+        checkIdlePause(idle)
         // AI 托管时这段时间算 AI 的任期（有任期报告），不记离开、不自动弹报告
         g.setWatching(g.aiControl || (visible && idle < Away.idleLimit))
     }

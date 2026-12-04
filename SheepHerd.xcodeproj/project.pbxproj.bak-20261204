@@ -1,0 +1,493 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		01DFA707239782DF9F731D12 /* estate_7.jpg in Resources */ = {isa = PBXBuildFile; fileRef = F46A2E541F090B6BE7284372 /* estate_7.jpg */; };
+		07C1938B2C6AEBBDEB961DEF /* Life.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A3D80F98D188C844FF7B9E9 /* Life.swift */; };
+		1A04257EFFC85EA974EFF099 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1944684055D00398B6904720 /* main.swift */; };
+		2BEE8D7BEE90B67FC0D9013A /* Catastrophe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76C115A4D1CD711946F7F634 /* Catastrophe.swift */; };
+		2E6A1E734ADC76EC4E33FEFD /* MainQuest.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBBB9C87C8AA6B46C37D88E2 /* MainQuest.swift */; };
+		33CA994E9034945A3E2C2E46 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 61609B87216A74AB062FB28F /* InfoPlist.strings */; };
+		373A8BD6BC9F861B56D6C350 /* estate_3.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 83103896E3D84DB06329509B /* estate_3.jpg */; };
+		3F4551559144D6F869E4FD18 /* Business.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DBBBE98A052FD4F19B5EEC1 /* Business.swift */; };
+		4735B9894E96845E54EBC22E /* Share.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8D9F4499263B23AB79DF285 /* Share.swift */; };
+		4A9CB730FA7B5A75990DDA6F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0448584F5877C43C0C6FBBE0 /* Assets.xcassets */; };
+		4E52175D3DB5CEEDA2F21287 /* i18n_fr.json in Resources */ = {isa = PBXBuildFile; fileRef = 6B9D649DCCBC3C4722035526 /* i18n_fr.json */; };
+		54D9B718D05AB4D2C29AFAD1 /* estate_2.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 066134618AAB7A15CC2903F9 /* estate_2.jpg */; };
+		57B3DAA21F7B96CA1B2B372D /* AppInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 906128EE12C5E30BFC472224 /* AppInfo.swift */; };
+		5B0845CB7A7AC612E117A585 /* Away.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ACB4AC349FABCF162B2CA6C /* Away.swift */; };
+		68581C1B2C0B683FB2629D35 /* Risk.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF032C505CB741E41FB8C79 /* Risk.swift */; };
+		6F61433E2024FF3BA4412A30 /* Stage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50F4FE09A63AA97D11B9A027 /* Stage.swift */; };
+		7629D240A74B086C6AD4F00B /* estate_8.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 760911742D35652DA7862ADF /* estate_8.jpg */; };
+		7AFCBA1D0460F95DEB26168E /* AIReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CAC6B83FFB6907CC718A8D7 /* AIReport.swift */; };
+		8076DEF36E7ABA5A32E9AE27 /* Journal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BD15DDC1798C08C50AC349B /* Journal.swift */; };
+		80D9CCEFE2A31F4B44F09BCE /* Bank.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF85D86142D8E5FEFC6264F7 /* Bank.swift */; };
+		89A45080987376CBDE46A1CB /* HUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = 315544CF242BD4CE9EEAD201 /* HUD.swift */; };
+		8A3137BFA91F5CD83F6037FB /* Economy.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD8B11CDAAD9D42F42B83C2F /* Economy.swift */; };
+		921D9D13B2B2821F1A3914FE /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DF57E030C224880213AFE2C /* Localization.swift */; };
+		939D67388457D07BB2E73D30 /* Art.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05DF0B9C95D46B34F8F3FE9A /* Art.swift */; };
+		991CCFE4E360F71D6E77E632 /* Cards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55A1C2DA0E74C390D531A3E1 /* Cards.swift */; };
+		A0AC6DBA44BD4A13ACFC18A9 /* AI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFE83933B2BCC8A6ADE79178 /* AI.swift */; };
+		B9E5194D157DE9236BCFFC73 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C90792063566F121F0B5A08 /* Settings.swift */; };
+		BCE9961AB113B8AAE4CCF0E4 /* Market.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBAB88E381984BEA280B33DD /* Market.swift */; };
+		BE8428F9536998A63C6DF2B9 /* UIArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D904F0CBE2C5BA55BF655AD /* UIArt.swift */; };
+		C024D2C51993E7864D7DC1FB /* estate_6.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 3D033683596049EAECF29ACD /* estate_6.jpg */; };
+		C6C6FCD0CAD182389DC3CEDC /* i18n_en.json in Resources */ = {isa = PBXBuildFile; fileRef = 9B7BA0BBD5CFD61D6657CC1A /* i18n_en.json */; };
+		C7393F99AE6E133AC7FD6DF7 /* Dock.swift in Sources */ = {isa = PBXBuildFile; fileRef = C234437B2F8797AB3780B373 /* Dock.swift */; };
+		C75E3A0930C2B0E50084A2C1 /* HideBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C75E3A0830C2B0E50084A2C1 /* HideBadge.swift */; };
+		C75E3A0A30C2B0E50084A2C1 /* GameIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = C75E3A0730C2B0E50084A2C1 /* GameIcons.swift */; };
+		C75E3A0C30C2B1100084A2C1 /* Slots.swift in Sources */ = {isa = PBXBuildFile; fileRef = C75E3A0B30C2B1100084A2C1 /* Slots.swift */; };
+		C87E510A18EF4FB3B94527DF /* GameIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = D71C6A038BC04B0D8A775F30 /* GameIcons.swift */; };
+		CC87A1F032DA331231E2F137 /* Legacy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2E771302A8306D119071670 /* Legacy.swift */; };
+		CFA79634B954FBB83E9FDBBC /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8F00D6FEC9035680D2D6A4D1 /* PrivacyInfo.xcprivacy */; };
+		DE27BB335EEAA18B1C813607 /* Window.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F3B997D299C0EA83A758A1 /* Window.swift */; };
+		E0ECEABED1BACA28900A3395 /* estate_4.jpg in Resources */ = {isa = PBXBuildFile; fileRef = EF956F10FB49BEFA9C10D344 /* estate_4.jpg */; };
+		F0357513F048EA7E30788E4B /* StoreShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82A666F6C0815B4DF5C4D837 /* StoreShots.swift */; };
+		F5B301D2A3D8699EFFAACFB4 /* estate_1.jpg in Resources */ = {isa = PBXBuildFile; fileRef = D19ABFD4BA97F0882B7001E9 /* estate_1.jpg */; };
+		F812AEE7A6663D45BDAA3652 /* Finance.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4DD5D66C49840020881D421 /* Finance.swift */; };
+		FDDA68F88069E7B74061DE78 /* estate_5.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 01E7162DB76E5D0B6B515D33 /* estate_5.jpg */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		01E7162DB76E5D0B6B515D33 /* estate_5.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = estate_5.jpg; sourceTree = "<group>"; };
+		0448584F5877C43C0C6FBBE0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		05DF0B9C95D46B34F8F3FE9A /* Art.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Art.swift; sourceTree = "<group>"; };
+		066134618AAB7A15CC2903F9 /* estate_2.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = estate_2.jpg; sourceTree = "<group>"; };
+		0DDDF63819CE16807FBF8BAC /* appstore.conf */ = {isa = PBXFileReference; lastKnownFileType = text; path = appstore.conf; sourceTree = "<group>"; };
+		1944684055D00398B6904720 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		1BD15DDC1798C08C50AC349B /* Journal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Journal.swift; sourceTree = "<group>"; };
+		1FBFC3F855C20214B4C67E57 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		2D904F0CBE2C5BA55BF655AD /* UIArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIArt.swift; sourceTree = "<group>"; };
+		30BA6F181CBDD7D36DDB2BF5 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		315544CF242BD4CE9EEAD201 /* HUD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HUD.swift; sourceTree = "<group>"; };
+		3D033683596049EAECF29ACD /* estate_6.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = estate_6.jpg; sourceTree = "<group>"; };
+		4062A5F789C3F8F206F84D47 /* SheepHerd.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SheepHerd.entitlements; sourceTree = "<group>"; };
+		479E7F0A2310EAC396C2E10B /* build.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = build.sh; sourceTree = "<group>"; };
+		4C90792063566F121F0B5A08 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
+		50F4FE09A63AA97D11B9A027 /* Stage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stage.swift; sourceTree = "<group>"; };
+		55A1C2DA0E74C390D531A3E1 /* Cards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cards.swift; sourceTree = "<group>"; };
+		6B9D649DCCBC3C4722035526 /* i18n_fr.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = i18n_fr.json; sourceTree = "<group>"; };
+		6DF57E030C224880213AFE2C /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
+		760911742D35652DA7862ADF /* estate_8.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = estate_8.jpg; sourceTree = "<group>"; };
+		76C115A4D1CD711946F7F634 /* Catastrophe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catastrophe.swift; sourceTree = "<group>"; };
+		7ACB4AC349FABCF162B2CA6C /* Away.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Away.swift; sourceTree = "<group>"; };
+		7EFA0E8F5F7AE92EE250AC55 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		82A666F6C0815B4DF5C4D837 /* StoreShots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreShots.swift; sourceTree = "<group>"; };
+		83103896E3D84DB06329509B /* estate_3.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = estate_3.jpg; sourceTree = "<group>"; };
+		8CAC6B83FFB6907CC718A8D7 /* AIReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIReport.swift; sourceTree = "<group>"; };
+		8F00D6FEC9035680D2D6A4D1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		906128EE12C5E30BFC472224 /* AppInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppInfo.swift; sourceTree = "<group>"; };
+		96F3B997D299C0EA83A758A1 /* Window.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Window.swift; sourceTree = "<group>"; };
+		9A3D80F98D188C844FF7B9E9 /* Life.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Life.swift; sourceTree = "<group>"; };
+		9B7BA0BBD5CFD61D6657CC1A /* i18n_en.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = i18n_en.json; sourceTree = "<group>"; };
+		9DBBBE98A052FD4F19B5EEC1 /* Business.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Business.swift; sourceTree = "<group>"; };
+		BBAB88E381984BEA280B33DD /* Market.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Market.swift; sourceTree = "<group>"; };
+		BD8B11CDAAD9D42F42B83C2F /* Economy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Economy.swift; sourceTree = "<group>"; };
+		C234437B2F8797AB3780B373 /* Dock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dock.swift; sourceTree = "<group>"; };
+		C75E3A0730C2B0E50084A2C1 /* GameIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameIcons.swift; sourceTree = "<group>"; };
+		C75E3A0830C2B0E50084A2C1 /* HideBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HideBadge.swift; sourceTree = "<group>"; };
+		C75E3A0B30C2B1100084A2C1 /* Slots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Slots.swift; sourceTree = "<group>"; };
+		D15849F4222E9475D7A99B68 /* SheepHerd-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "SheepHerd-Info.plist"; sourceTree = "<group>"; };
+		D19ABFD4BA97F0882B7001E9 /* estate_1.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = estate_1.jpg; sourceTree = "<group>"; };
+		D2E771302A8306D119071670 /* Legacy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Legacy.swift; sourceTree = "<group>"; };
+		D71C6A038BC04B0D8A775F30 /* GameIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameIcons.swift; sourceTree = "<group>"; };
+		DFE83933B2BCC8A6ADE79178 /* AI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AI.swift; sourceTree = "<group>"; };
+		E04BACE497430B4A216ABFFF /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		E35EEA3C5CD062E934155931 /* SheepHerd.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SheepHerd.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E4DD5D66C49840020881D421 /* Finance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Finance.swift; sourceTree = "<group>"; };
+		EF85D86142D8E5FEFC6264F7 /* Bank.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bank.swift; sourceTree = "<group>"; };
+		EF956F10FB49BEFA9C10D344 /* estate_4.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = estate_4.jpg; sourceTree = "<group>"; };
+		EFF032C505CB741E41FB8C79 /* Risk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Risk.swift; sourceTree = "<group>"; };
+		F46A2E541F090B6BE7284372 /* estate_7.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = estate_7.jpg; sourceTree = "<group>"; };
+		F8D9F4499263B23AB79DF285 /* Share.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Share.swift; sourceTree = "<group>"; };
+		FBBB9C87C8AA6B46C37D88E2 /* MainQuest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainQuest.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7C4E44F1D8830B8734053559 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0D4B17D9DAA8C24CDDC77E2F /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				1FBFC3F855C20214B4C67E57 /* Config.xcconfig */,
+				D15849F4222E9475D7A99B68 /* SheepHerd-Info.plist */,
+				4062A5F789C3F8F206F84D47 /* SheepHerd.entitlements */,
+				479E7F0A2310EAC396C2E10B /* build.sh */,
+				0DDDF63819CE16807FBF8BAC /* appstore.conf */,
+			);
+			name = Support;
+			sourceTree = "<group>";
+		};
+		154DA45E1E9FB82FABCF1450 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				0448584F5877C43C0C6FBBE0 /* Assets.xcassets */,
+				8F00D6FEC9035680D2D6A4D1 /* PrivacyInfo.xcprivacy */,
+				C7EE82474E0804D4901F5217 /* assets */,
+				D1B4859A4A48CEB1FF425FDD /* i18n */,
+			);
+			name = Resources;
+			sourceTree = "<group>";
+		};
+		C18C14FDE7AD6740AE130EA6 = {
+			isa = PBXGroup;
+			children = (
+				D613E8040799B5C4580A63F2 /* Sources */,
+				154DA45E1E9FB82FABCF1450 /* Resources */,
+				0D4B17D9DAA8C24CDDC77E2F /* Support */,
+				C34A7D2457C524167F136CB2 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		C34A7D2457C524167F136CB2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				E35EEA3C5CD062E934155931 /* SheepHerd.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C7EE82474E0804D4901F5217 /* assets */ = {
+			isa = PBXGroup;
+			children = (
+				D19ABFD4BA97F0882B7001E9 /* estate_1.jpg */,
+				066134618AAB7A15CC2903F9 /* estate_2.jpg */,
+				83103896E3D84DB06329509B /* estate_3.jpg */,
+				EF956F10FB49BEFA9C10D344 /* estate_4.jpg */,
+				01E7162DB76E5D0B6B515D33 /* estate_5.jpg */,
+				3D033683596049EAECF29ACD /* estate_6.jpg */,
+				F46A2E541F090B6BE7284372 /* estate_7.jpg */,
+				760911742D35652DA7862ADF /* estate_8.jpg */,
+			);
+			path = assets;
+			sourceTree = "<group>";
+		};
+		D1B4859A4A48CEB1FF425FDD /* i18n */ = {
+			isa = PBXGroup;
+			children = (
+				9B7BA0BBD5CFD61D6657CC1A /* i18n_en.json */,
+				6B9D649DCCBC3C4722035526 /* i18n_fr.json */,
+				61609B87216A74AB062FB28F /* InfoPlist.strings */,
+			);
+			path = i18n;
+			sourceTree = "<group>";
+		};
+		D613E8040799B5C4580A63F2 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				906128EE12C5E30BFC472224 /* AppInfo.swift */,
+				05DF0B9C95D46B34F8F3FE9A /* Art.swift */,
+				EF85D86142D8E5FEFC6264F7 /* Bank.swift */,
+				9DBBBE98A052FD4F19B5EEC1 /* Business.swift */,
+				55A1C2DA0E74C390D531A3E1 /* Cards.swift */,
+				76C115A4D1CD711946F7F634 /* Catastrophe.swift */,
+				C234437B2F8797AB3780B373 /* Dock.swift */,
+				7ACB4AC349FABCF162B2CA6C /* Away.swift */,
+				DFE83933B2BCC8A6ADE79178 /* AI.swift */,
+				8CAC6B83FFB6907CC718A8D7 /* AIReport.swift */,
+				BD8B11CDAAD9D42F42B83C2F /* Economy.swift */,
+				96F3B997D299C0EA83A758A1 /* Window.swift */,
+				82A666F6C0815B4DF5C4D837 /* StoreShots.swift */,
+				E4DD5D66C49840020881D421 /* Finance.swift */,
+				315544CF242BD4CE9EEAD201 /* HUD.swift */,
+				1BD15DDC1798C08C50AC349B /* Journal.swift */,
+				D2E771302A8306D119071670 /* Legacy.swift */,
+				9A3D80F98D188C844FF7B9E9 /* Life.swift */,
+				6DF57E030C224880213AFE2C /* Localization.swift */,
+				FBBB9C87C8AA6B46C37D88E2 /* MainQuest.swift */,
+				BBAB88E381984BEA280B33DD /* Market.swift */,
+				EFF032C505CB741E41FB8C79 /* Risk.swift */,
+				4C90792063566F121F0B5A08 /* Settings.swift */,
+				F8D9F4499263B23AB79DF285 /* Share.swift */,
+				50F4FE09A63AA97D11B9A027 /* Stage.swift */,
+				D71C6A038BC04B0D8A775F30 /* GameIcons.swift */,
+				2D904F0CBE2C5BA55BF655AD /* UIArt.swift */,
+				1944684055D00398B6904720 /* main.swift */,
+				C75E3A0730C2B0E50084A2C1 /* GameIcons.swift */,
+				C75E3A0830C2B0E50084A2C1 /* HideBadge.swift */,
+				C75E3A0B30C2B1100084A2C1 /* Slots.swift */,
+			);
+			name = Sources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		3EC8F10F261AA28AF7E6A8F0 /* SheepHerd */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C9F65F224410A158CDE0D4D9 /* Build configuration list for PBXNativeTarget "SheepHerd" */;
+			buildPhases = (
+				FC6071FF6BAB3C48FA456C50 /* Sources */,
+				7C4E44F1D8830B8734053559 /* Frameworks */,
+				8C8FA94254DA5C5EA46FCBE0 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SheepHerd;
+			productName = SheepHerd;
+			productReference = E35EEA3C5CD062E934155931 /* SheepHerd.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		81B0E57CA4346C42397469C3 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					3EC8F10F261AA28AF7E6A8F0 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+				};
+			};
+			buildConfigurationList = 7F577CF3A6F6C8879BD0E22F /* Build configuration list for PBXProject "SheepHerd" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				fr,
+				"zh-Hans",
+			);
+			mainGroup = C18C14FDE7AD6740AE130EA6;
+			productRefGroup = C34A7D2457C524167F136CB2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				3EC8F10F261AA28AF7E6A8F0 /* SheepHerd */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		8C8FA94254DA5C5EA46FCBE0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4A9CB730FA7B5A75990DDA6F /* Assets.xcassets in Resources */,
+				CFA79634B954FBB83E9FDBBC /* PrivacyInfo.xcprivacy in Resources */,
+				F5B301D2A3D8699EFFAACFB4 /* estate_1.jpg in Resources */,
+				54D9B718D05AB4D2C29AFAD1 /* estate_2.jpg in Resources */,
+				373A8BD6BC9F861B56D6C350 /* estate_3.jpg in Resources */,
+				E0ECEABED1BACA28900A3395 /* estate_4.jpg in Resources */,
+				FDDA68F88069E7B74061DE78 /* estate_5.jpg in Resources */,
+				C024D2C51993E7864D7DC1FB /* estate_6.jpg in Resources */,
+				01DFA707239782DF9F731D12 /* estate_7.jpg in Resources */,
+				7629D240A74B086C6AD4F00B /* estate_8.jpg in Resources */,
+				C6C6FCD0CAD182389DC3CEDC /* i18n_en.json in Resources */,
+				4E52175D3DB5CEEDA2F21287 /* i18n_fr.json in Resources */,
+				33CA994E9034945A3E2C2E46 /* InfoPlist.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		FC6071FF6BAB3C48FA456C50 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				57B3DAA21F7B96CA1B2B372D /* AppInfo.swift in Sources */,
+				939D67388457D07BB2E73D30 /* Art.swift in Sources */,
+				80D9CCEFE2A31F4B44F09BCE /* Bank.swift in Sources */,
+				3F4551559144D6F869E4FD18 /* Business.swift in Sources */,
+				991CCFE4E360F71D6E77E632 /* Cards.swift in Sources */,
+				2BEE8D7BEE90B67FC0D9013A /* Catastrophe.swift in Sources */,
+				C7393F99AE6E133AC7FD6DF7 /* Dock.swift in Sources */,
+				5B0845CB7A7AC612E117A585 /* Away.swift in Sources */,
+				A0AC6DBA44BD4A13ACFC18A9 /* AI.swift in Sources */,
+				7AFCBA1D0460F95DEB26168E /* AIReport.swift in Sources */,
+				8A3137BFA91F5CD83F6037FB /* Economy.swift in Sources */,
+				DE27BB335EEAA18B1C813607 /* Window.swift in Sources */,
+				F0357513F048EA7E30788E4B /* StoreShots.swift in Sources */,
+				F812AEE7A6663D45BDAA3652 /* Finance.swift in Sources */,
+				89A45080987376CBDE46A1CB /* HUD.swift in Sources */,
+				C75E3A0930C2B0E50084A2C1 /* HideBadge.swift in Sources */,
+				C75E3A0A30C2B0E50084A2C1 /* GameIcons.swift in Sources */,
+				8076DEF36E7ABA5A32E9AE27 /* Journal.swift in Sources */,
+				CC87A1F032DA331231E2F137 /* Legacy.swift in Sources */,
+				07C1938B2C6AEBBDEB961DEF /* Life.swift in Sources */,
+				921D9D13B2B2821F1A3914FE /* Localization.swift in Sources */,
+				2E6A1E734ADC76EC4E33FEFD /* MainQuest.swift in Sources */,
+				BCE9961AB113B8AAE4CCF0E4 /* Market.swift in Sources */,
+				68581C1B2C0B683FB2629D35 /* Risk.swift in Sources */,
+				C75E3A0C30C2B1100084A2C1 /* Slots.swift in Sources */,
+				B9E5194D157DE9236BCFFC73 /* Settings.swift in Sources */,
+				4735B9894E96845E54EBC22E /* Share.swift in Sources */,
+				6F61433E2024FF3BA4412A30 /* Stage.swift in Sources */,
+				C87E510A18EF4FB3B94527DF /* GameIcons.swift in Sources */,
+				BE8428F9536998A63C6DF2B9 /* UIArt.swift in Sources */,
+				1A04257EFFC85EA974EFF099 /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		61609B87216A74AB062FB28F /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				30BA6F181CBDD7D36DDB2BF5 /* en */,
+				E04BACE497430B4A216ABFFF /* fr */,
+				7EFA0E8F5F7AE92EE250AC55 /* zh-Hans */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		0A1A33EF36FF5AC1E7B93657 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 1FBFC3F855C20214B4C67E57 /* Config.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = SheepHerd.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Mac Developer";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = "";
+				"DEVELOPMENT_TEAM[sdk=macosx*]" = 2L238S7CXD;
+				ENABLE_DEBUG_DYLIB = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "SheepHerd-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SH_BUNDLE_ID)";
+				"PRODUCT_BUNDLE_IDENTIFIER[sdk=macosx*]" = com.onejiall.SheepHerd;
+				PRODUCT_NAME = SheepHerd;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=macosx*]" = SheepHerdDev;
+				SH_BUNDLE_ID = com.onejiall.SheepHerd;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		0F1C7404E3EBD5FB50BECEC6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 1FBFC3F855C20214B4C67E57 /* Config.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = SheepHerd.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "3rd Party Mac Developer Application";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = "";
+				"DEVELOPMENT_TEAM[sdk=macosx*]" = 2L238S7CXD;
+				ENABLE_DEBUG_DYLIB = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "SheepHerd-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SH_BUNDLE_ID)";
+				PRODUCT_NAME = SheepHerd;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=macosx*]" = SheepHerdDis;
+				SH_BUNDLE_ID = com.onejiall.SheepHerd;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		72A69E08DAC9A0C5860B86C7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = NO;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		DDF0C9812BFAACCD9BAE737D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = NO;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7F577CF3A6F6C8879BD0E22F /* Build configuration list for PBXProject "SheepHerd" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DDF0C9812BFAACCD9BAE737D /* Debug */,
+				72A69E08DAC9A0C5860B86C7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C9F65F224410A158CDE0D4D9 /* Build configuration list for PBXNativeTarget "SheepHerd" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A1A33EF36FF5AC1E7B93657 /* Debug */,
+				0F1C7404E3EBD5FB50BECEC6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 81B0E57CA4346C42397469C3 /* Project object */;
+}

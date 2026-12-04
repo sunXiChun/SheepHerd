@@ -50,12 +50,21 @@ rm -rf "$APP" build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
 
+# 与 Xcode 的活动目标一致，跳过早期版本留下的窗口和存档槽原型。
+SOURCES=()
+for source in *.swift; do
+    case "$source" in
+        Slots.swift) continue ;;
+    esac
+    SOURCES+=("$source")
+done
+
 echo "🔨 正在编译 Apple 芯片版（arm64）..."
-swiftc $FLAGS -sdk "$SDK" -target "arm64-apple-macos$MIN_OS" -o build/SheepHerd-arm64 *.swift \
+swiftc $FLAGS -sdk "$SDK" -target "arm64-apple-macos$MIN_OS" -o build/SheepHerd-arm64 "${SOURCES[@]}" \
     -framework Cocoa -framework UserNotifications
 
 echo "🔨 正在编译 Intel 版（x86_64）..."
-swiftc $FLAGS -sdk "$SDK" -target "x86_64-apple-macos$MIN_OS" -o build/SheepHerd-x86_64 *.swift \
+swiftc $FLAGS -sdk "$SDK" -target "x86_64-apple-macos$MIN_OS" -o build/SheepHerd-x86_64 "${SOURCES[@]}" \
     -framework Cocoa -framework UserNotifications
 
 echo "🧩 合并成通用版..."
@@ -70,8 +79,10 @@ if [ -d i18n ]; then
 fi
 [ -f PrivacyInfo.xcprivacy ] && cp PrivacyInfo.xcprivacy "$RES/"
 
-# 应用图标：有 1024 的原图就现做一份 icns，没有就用做好的
-if [ -f assets/AppIcon-1024.png ] && command -v iconutil >/dev/null; then
+# 优先使用包含小尺寸专用图标的 icns；缺失时才从 1024 原图生成。
+if [ -f assets/AppIcon.icns ]; then
+    cp assets/AppIcon.icns "$RES/AppIcon.icns"
+elif [ -f assets/AppIcon-1024.png ] && command -v iconutil >/dev/null; then
     IS=build/AppIcon.iconset
     mkdir -p "$IS"
     for s in 16 32 128 256 512; do
@@ -79,8 +90,6 @@ if [ -f assets/AppIcon-1024.png ] && command -v iconutil >/dev/null; then
         sips -z $((s*2)) $((s*2)) assets/AppIcon-1024.png --out "$IS/icon_${s}x${s}@2x.png" >/dev/null
     done
     iconutil -c icns "$IS" -o "$RES/AppIcon.icns"
-elif [ -f assets/AppIcon.icns ]; then
-    cp assets/AppIcon.icns "$RES/AppIcon.icns"
 fi
 
 # ---------- Info.plist ----------

@@ -265,7 +265,7 @@ enum HideBadge {
 extension AppDelegate {
     /// 每帧调一次：牧场藏起来了就显示右上角的小图标
     func updateHideBadge() {
-        let want = pastureHidden && g.s.hideBadge && !selectingWelcome
+        let want = pastureHidden && g.s.hideBadge
         guard want else {
             if let p = HideBadge.panel, p.isVisible { p.orderOut(nil) }
             HideBadge.armed = false
@@ -325,6 +325,15 @@ extension AppDelegate {
         NSApp.activate(ignoringOtherApps: true)
         g.sfx("Pop", 0.25)
         if g.wolfActive && !g.aiControl { g.say(lz("🐺 狼在这儿！点狼或按「🐕 赶狼」"), 5) }
+        else { showUrgentAlerts() }
+    }
+
+    /// 小图标闪着红色感叹号回来的：直接把原因列出来（狼来了不用，狼就在眼前）
+    func showUrgentAlerts() {
+        guard !g.aiControl, !g.wolfActive, g.hideAlerts.contains(where: { $0.urgent }),
+              g.alerts.contains(where: { $0.level >= 2 }),
+              !(g.settingsOpen || g.rulesOpen || g.mainOpen || g.awayOpen || g.tutorialStep != nil) else { return }
+        g.alertsOpen = true
     }
 
     func badgeMenu(_ e: NSEvent) {
@@ -367,6 +376,10 @@ extension AppDelegate {
             it.isEnabled = false
             m.addItem(it)
         }
+        let ac = NSMenuItem(title: lz("被挡住时自动收起"), action: #selector(toggleAutoCollapse), keyEquivalent: "")
+        ac.target = self
+        ac.state = g.s.autoCollapse ? .on : .off
+        m.addItem(ac)
         item(lz("不再显示这个小图标"), #selector(toggleHideBadge))
         NSMenu.popUpContextMenu(m, with: e, for: v)
     }
@@ -406,6 +419,12 @@ extension AppDelegate {
         g.s.badgeSound.toggle()
         g.save()
         g.sfx("Ping", 0.4)
+    }
+
+    @objc func toggleAutoCollapse() {
+        g.s.autoCollapse.toggle()
+        g.save()
+        g.say(g.s.autoCollapse ? lz("🐑 被别的窗口挡住时，牧场会自动收成右上角的小图标") : lz("🐑 不再自动收起牧场"), 5)
     }
 
     @objc func toggleHideBadge() {
@@ -467,9 +486,9 @@ extension AppDelegate {
 
     /// 每半秒检查一次：被盖住 0.6 秒以上就收起来
     func autoCollapseCheck() {
-        guard g.s.autoCollapse, g.s.hideBadge, !pastureHidden, !selectingWelcome, !wantsFront,
+        guard g.s.autoCollapse, g.s.hideBadge, !pastureHidden, overlays.isEmpty, !wantsFront,
               Date() > AutoCollapse.graceUntil, let w = pastureWindow, w.isVisible, w.isOnActiveSpace,
-              pastureView?.dragStart == nil else {
+              NSEvent.pressedMouseButtons == 0 else {   // 正在拖动 / 按着鼠标时不收
             AutoCollapse.coveredSince = nil
             return
         }

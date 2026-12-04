@@ -167,7 +167,7 @@ extension Game {
         }
     }
 
-    func bizIconPos(_ k: Int) -> (Double, Double) { (22 + Double(k) * 27, 31) }
+    func bizIconPos(_ k: Int) -> (Double, Double) { (22 + Double(k) * 27, W < 780 ? 53 : 31) }
 
     // MARK: 每帧
     func tickBiz(_ dt: Double) {
@@ -418,14 +418,20 @@ extension PastureView {
             let (x, y) = g.bizIconPos(k)
             let icon = id == "stock" ? "📈" : (Biz.def(id)?.icon ?? "🏪")
             let lv = id == "stock" ? 0 : g.bizLevel(id)
-            NSColor(white: 0, alpha: 0.2).setFill()
-            NSBezierPath(ovalIn: NSRect(x: x - 11, y: y - 12, width: 22, height: 6)).fill()
-            drawEmoji(icon, at: NSPoint(x: x, y: y + 1 * sin(t * 1.5 + CGFloat(k))), size: 18, flip: false)
+            let hit = NSRect(x: x - 13, y: y - 16, width: 26, height: 30)
+            let hover = g.hoverPoint.map(hit.contains) ?? false
+            let face = NSRect(x: x - 10.5, y: y - 9.5, width: 21, height: 21)
+            iconButton(icon, in: face, accent: id == "stock" ? rgb(0.64, 0.77, 0.70) : PastureUI.cream, hover: hover)
             for d in 0..<lv {
-                gold.setFill()
-                NSBezierPath(ovalIn: NSRect(x: x - 7 + CGFloat(d) * 5.5, y: y - 15, width: 3.5, height: 3.5)).fill()
+                let offset = (CGFloat(d) - CGFloat(lv - 1) / 2) * 5
+                let dot = NSBezierPath(ovalIn: NSRect(x: x + offset - 2, y: y - 14.5, width: 4, height: 4))
+                PastureUI.honey.setFill()
+                dot.fill()
+                PastureUI.woodShadow.setStroke()
+                dot.lineWidth = 0.6
+                dot.stroke()
             }
-            bizIconRects.append(NSRect(x: x - 13, y: y - 16, width: 26, height: 30))
+            bizIconRects.append(hit)
         }
     }
 
@@ -509,26 +515,19 @@ extension WealthView {
         let seed = Int(r.minX) * 7 + Int(r.minY) * 3
         let font = gameFont(11, .heavy)
         if !enabled {
-            let p = wobblyPath(r, radius: 8, amp: 0.4, seed: seed)
-            NSColor(white: 1, alpha: 0.07).setFill()
-            p.fill()
-            inkStroke(p, NSColor(white: 0, alpha: 0.55), 1.1)
-            drawText(title, center: NSPoint(x: r.midX, y: r.midY), size: 11, color: NSColor(white: 1, alpha: 0.38), weight: .bold)
+            overlayTab(title, in: r, enabled: false, onPaper: false)
             return
         }
         let pal: (NSColor, NSColor, NSColor)
         switch style {
-        case 1: pal = (rgb(0.99, 0.94, 0.82), rgb(0.87, 0.77, 0.58), rgb(0.5, 0.33, 0.15))
-        case 2: pal = (rgb(1, 0.45, 0.38), rgb(0.78, 0.15, 0.12), rgb(0.5, 0.08, 0.06))
-        default: pal = (rgb(0.47, 0.82, 0.34), rgb(0.24, 0.56, 0.16), rgb(0.12, 0.33, 0.08))
+        case 1: pal = (PastureUI.cream, PastureUI.paperShadow, PastureUI.mutedInk)
+        case 2: pal = (rgb(0.75, 0.34, 0.26), rgb(0.58, 0.23, 0.18), rgb(0.37, 0.16, 0.11))
+        default: pal = (rgb(0.41, 0.53, 0.29), rgb(0.31, 0.42, 0.22), rgb(0.19, 0.30, 0.13))
         }
         let face = inkButton(r, top: pal.0, bottom: pal.1, edge: pal.2, seed: seed, radius: 8)
         let c = NSPoint(x: face.midX, y: face.midY)
-        if style == 1 {
-            inkText(title, center: c, font: font, color: rgb(0.32, 0.18, 0.06), outline: nil)
-        } else {
-            inkText(title, center: c, font: font, color: .white, outline: pal.2)
-        }
+        let title = fitLine(title, font, face.width - 8)
+        inkText(title, center: c, font: font, color: style == 1 ? PastureUI.ink : PastureUI.cream, outline: nil)
     }
 
     private func cardFrame(_ r: NSRect, owned: Bool, unlocked: Bool) {
@@ -556,18 +555,45 @@ extension WealthView {
         txt(Biz.stars(lv), r.maxX - 12, top + 5, 12, gold, weight: .bold, right: true)
         para(d.desc, NSRect(x: x, y: top - 40, width: r.width - 24, height: 38), 10.5, NSColor(white: 1, alpha: 0.6))
         var y = top - 58
-        func line(_ s: String, _ c: NSColor, _ size: CGFloat = 11.5, _ w: NSFont.Weight = .bold) {
-            txt(s, x, y, size, c, weight: w)
+        let fullW = r.width - 24
+        let floorY = r.minY + 10 + 28 + 6          // 底部按钮上沿再留一点
+        let riskW = riskTagWidth(g, d) + 10
+        /// 一行字：放得下照常画；放不下先按「 · 」折成两行（下面还有地方时），再不行就缩小、截断。
+        /// reserve = 右边要让出来的宽度（景气标签画在维护那一行的右边）；after = 后面还要画几行
+        func line(_ s: String, _ c: NSColor, _ size: CGFloat = 11.5, _ w: NSFont.Weight = .bold,
+                  reserve: CGFloat = 0, after: Int = 1) {
+            let maxW = fullW - reserve
+            let f = gameFont(size, w)
+            if GameIcons.textSize(s, with: [.font: f]).width > maxW, s.contains(" · "),
+               y - 18 * CGFloat(after + 1) >= floorY {
+                // 按「 · 」分段，尽量往第一行塞
+                let parts = s.components(separatedBy: " · ")
+                var first = parts[0], k = 1
+                while k < parts.count,
+                      GameIcons.textSize(first + " · " + parts[k], with: [.font: f]).width <= maxW {
+                    first += " · " + parts[k]
+                    k += 1
+                }
+                if k < parts.count {
+                    hudText(first, x: x, y: y, maxW: maxW, size: size, color: c, minScale: 0.85) { gameFont($0, w) }
+                    y -= 16
+                    hudText(parts[k...].joined(separator: " · "), x: x, y: y, maxW: maxW, size: size, color: c,
+                            minScale: 0.8) { gameFont($0, w) }
+                    y -= 18
+                    return
+                }
+            }
+            hudText(s, x: x, y: y, maxW: maxW, size: size, color: c, minScale: 0.8) { gameFont($0, w) }
             y -= 18
         }
         if !unlocked {
             line(lz("🔒 Lv{0}「{1}」解锁", d.needLv + 1, levels[d.needLv].name), dim)
             line(lz("价格 {0}💰", fmt(d.price)), NSColor(white: 1, alpha: 0.45), 11, .semibold)
-            line(g.bizEffect(d, level: 1), NSColor(white: 1, alpha: 0.45), 10.5, .semibold)
+            line(g.bizEffect(d, level: 1), NSColor(white: 1, alpha: 0.45), 10.5, .semibold, after: 0)
         } else if lv == 0 {
-            line(g.bizEffect(d, level: 1), gold)
+            line(g.bizEffect(d, level: 1), gold, after: 2)
             riskTag(g, d, y)
-            line(lz("维护 -{0}/时", rateStr(g.bizUpkeep(d, level: 1))), red, 11, .semibold)
+            line(lz("维护 -{0}/时", rateStr(g.bizUpkeep(d, level: 1))), red, 11, .semibold, reserve: riskW)
             let net = g.bizIncome(d, level: 1, avg: true) - g.bizUpkeep(d, level: 1)
             if d.kind == .wool || d.kind == .land {
                 line(lz("不直接产钱：放大你的主动收入"), dim, 10.5, .semibold)
@@ -579,12 +605,12 @@ extension WealthView {
         } else {
             let inc = g.bizIncome(d)
             if d.kind != .wool && d.kind != .land {
-                line(lz("收益 +{0}/时", rateStr(inc)), green)
+                line(lz("收益 +{0}/时", rateStr(inc)), green, after: 2)
             } else {
-                line(g.bizEffect(d, level: lv), gold)
+                line(g.bizEffect(d, level: lv), gold, after: 2)
             }
             riskTag(g, d, y)
-            line(lz("维护 -{0}/时", rateStr(g.bizUpkeep(d))), red, 11, .semibold)
+            line(lz("维护 -{0}/时", rateStr(g.bizUpkeep(d))), red, 11, .semibold, reserve: riskW)
             let season = g.currentSeason
             let ev = g.s.bizEvText[d.id] ?? ""
             if (g.s.bizEvLeft[d.id] ?? 0) > 0 && !ev.isEmpty {
@@ -598,7 +624,7 @@ extension WealthView {
                 let tb = d.kind == .inn ? Biz.innSeason : (d.kind == .horse ? Biz.horseSeason : Biz.resortSeason)
                 line(lz("现在{0}天 ×{1}", season.name, rateStr(tb[season.rawValue])), season == .summer ? green : dim, 10.5, .semibold)
             } else if lv < Biz.maxLevel {
-                line(lz("下一级：{0}", g.bizEffect(d, level: lv + 1)), dim, 10.5, .semibold)
+                line(lz("下一级：{0}", g.bizEffect(d, level: lv + 1)), dim, 10.5, .semibold, after: 0)
             }
         }
 
@@ -623,12 +649,23 @@ extension WealthView {
     }
 
     /// 卡片上：风险点 + 现在的景气（画在当前行的右边）
+    private func riskTagText(_ g: Game, _ d: BizDef) -> String? {
+        guard let rk = Econ.risk[d.id] else { return nil }
+        let m = g.bizMoodShown(d.id)
+        let arrow = m >= 1.05 ? "▲" : (m <= 0.95 ? "▼" : "")
+        return Econ.dots(rk.risk) + lz(" 景气 {0}%", Int((m * 100).rounded())) + arrow
+    }
+
+    /// 景气标签占多宽（维护那一行要给它让位置）
+    func riskTagWidth(_ g: Game, _ d: BizDef) -> CGFloat {
+        guard let s = riskTagText(g, d) else { return 0 }
+        return min(120, ceil(GameIcons.textSize(s, with: [.font: gameFont(9.5, .bold)]).width))
+    }
+
     func riskTag(_ g: Game, _ d: BizDef, _ y: CGFloat) {
-        guard let rk = Econ.risk[d.id] else { return }
+        guard let s = riskTagText(g, d) else { return }
         let m = g.bizMoodShown(d.id)
         let col = m >= 1.05 ? rgb(0.55, 0.95, 0.45) : (m <= 0.95 ? rgb(1, 0.6, 0.45) : NSColor(white: 1, alpha: 0.7))
-        let arrow = m >= 1.05 ? "▲" : (m <= 0.95 ? "▼" : "")
-        let s = Econ.dots(rk.risk) + lz(" 景气 {0}%", Int((m * 100).rounded())) + arrow
         hudText(s, x: currentCardRight, y: y, maxW: 120, size: 9.5, color: col, right: true) { gameFont($0, .bold) }
     }
 
@@ -705,19 +742,15 @@ extension WealthView {
         let ps = NSMutableParagraphStyle()
         ps.alignment = .center
         ps.lineSpacing = 2
-        let a = NSAttributedString(string: text, attributes: [
+        let a = gameAttributedText(text, attributes: [
             .font: gameFont(13, .heavy),
-            .foregroundColor: NSColor(white: 0.12, alpha: al),
+            .foregroundColor: PastureUI.ink.withAlphaComponent(al),
             .paragraphStyle: ps,
         ])
         let br = a.boundingRect(with: NSSize(width: 520, height: 400), options: [.usesLineFragmentOrigin, .usesFontLeading])
         let w = ceil(br.width) + 40, h = ceil(br.height) + 22
         let box = NSRect(x: bounds.midX - w / 2, y: bounds.midY - h / 2 - 40, width: w, height: h)
-        let p = NSBezierPath(roundedRect: box, xRadius: 12, yRadius: 12)
-        NSGradient(colors: [rgb(1, 0.98, 0.88, 0.97 * al), rgb(1, 0.9, 0.65, 0.97 * al)])?.draw(in: p, angle: -90)
-        rgb(0.85, 0.55, 0.1, al).setStroke()
-        p.lineWidth = 2.5
-        p.stroke()
+        parchment(box, radius: 10, alpha: 0.98 * al)
         a.draw(in: NSRect(x: box.minX + 20, y: box.minY + 11, width: w - 40, height: h - 22))
     }
 }

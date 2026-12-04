@@ -1,9 +1,19 @@
-// 放羊 · App Store 截图生成器（只在开发版里有）
+// 放羊 · App Store 截图生成器（开发者自用，不在游戏界面里）
 // 截取游戏真实的画面（牧场 + 财富庄园各页），配上标题，合成 5 张 2880×1800 的上架截图
-// 截图跟着当前语言走：切到 English / Français 后再生成一次，就有三种语言的截图
-// 存到：图片/SheepHerd/AppStore/<语言>/
-#if DEBUG
+// 用法：在工程目录运行 bash store_shots.sh（默认中、英、法三种语言各一套）
+// 存到：图片/SheepHerd/AppStore/<语言>/（可以用 OUT=目录 改）
 import Cocoa
+
+/// 截图脚本启动游戏时带 --store-shots；上架版不认这个参数
+enum StoreShotsCLI {
+    #if DEBUG
+    static let on = ProcessInfo.processInfo.arguments.contains("--store-shots")
+    #else
+    static let on = false
+    #endif
+}
+
+#if DEBUG
 
 enum StoreShots {
     static let W = 2880, H = 1800
@@ -98,18 +108,31 @@ extension AppDelegate {
         return im
     }
 
-    @objc func makeStoreShots() {
+    /// 截图脚本调用：生成完就退出（不存档，玩家进度不受影响）
+    func runStoreShotsCLI() {
+        let args = ProcessInfo.processInfo.arguments
+        var out: URL?
+        if let i = args.firstIndex(of: "--out"), i + 1 < args.count {
+            out = URL(fileURLWithPath: (args[i + 1] as NSString).expandingTildeInPath, isDirectory: true)
+        }
+        let saved = makeStoreShots(to: out)
+        for u in saved { print("📸 " + u.path) }
+        if saved.isEmpty { FileHandle.standardError.write("截图失败：牧场还没准备好\n".data(using: .utf8)!) }
+        fflush(stdout)
+        exit(saved.isEmpty ? 1 : 0)
+    }
+
+    @discardableResult
+    func makeStoreShots(to outDir: URL? = nil) -> [URL] {
         // 截图里不要有提示框
         g.bannerBorn = .distantPast
         g.bubbleUntil = .distantPast
         if pastureHidden { showPastureAgain() }
-        guard let pasture = snapshotPasture() else {
-            g.say(lz("📸 截图失败：牧场还没准备好"), 5)
-            return
-        }
+        guard let pasture = snapshotPasture() else { return [] }
         let fm = FileManager.default
-        guard let pics = fm.urls(for: .picturesDirectory, in: .userDomainMask).first else { return }
-        let dir = pics.appendingPathComponent("SheepHerd/AppStore/\(Lang.current.rawValue)", isDirectory: true)
+        guard let base = outDir ?? fm.urls(for: .picturesDirectory, in: .userDomainMask).first?
+                .appendingPathComponent("SheepHerd/AppStore", isDirectory: true) else { return [] }
+        let dir = base.appendingPathComponent(Lang.current.rawValue, isDirectory: true)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
 
         var saved: [URL] = []
@@ -138,12 +161,7 @@ extension AppDelegate {
         }
         wealthWindow?.orderOut(nil)
         g.closeWealth()
-        if let first = saved.first {
-            NSWorkspace.shared.activateFileViewerSelecting([first])
-            g.banner(lz("📸 生成了 {0} 张 App Store 截图（2880×1800 · {1}）\n存在「图片/SheepHerd/AppStore」\n切换语言后再生成一次，就有其他语言的截图", saved.count, Lang.current.displayName), 8)
-        } else {
-            g.say(lz("📸 截图失败了"), 5)
-        }
+        return saved
     }
 }
 #endif

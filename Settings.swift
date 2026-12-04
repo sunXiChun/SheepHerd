@@ -7,7 +7,6 @@ enum SetCtl {
     case seg([String], Int, (Int) -> Void)
     case button(String, Bool, () -> Void)      // 文字, 是否是危险操作
     case info(String)                          // 只显示文字（比如版本号）
-    case buttons([(String, Int, () -> Void)])  // 一排按钮：文字, 样式（0 普通 · 1 危险 · 2 浅色）
 }
 
 struct SetRow {
@@ -20,19 +19,51 @@ struct SetRow {
 func fitLine(_ s: String, _ font: NSFont, _ maxW: CGFloat) -> String {
     let a: [NSAttributedString.Key: Any] = [.font: font]
     if maxW <= 8 { return "" }
-    if (s as NSString).size(withAttributes: a).width <= maxW { return s }
+    if GameIcons.textSize(s, with: a).width <= maxW { return s }
     var c = Array(s)
     while c.count > 1 {
         c.removeLast()
         let t = String(c).trimmingCharacters(in: .whitespaces) + "…"
-        if (t as NSString).size(withAttributes: a).width <= maxW { return t }
+        if GameIcons.textSize(t, with: a).width <= maxW { return t }
     }
     return "…"
 }
 
+func overlayTab(_ label: String, in r: NSRect, selected: Bool = false, hover: Bool = false,
+                enabled: Bool = true, onPaper: Bool = true, size: CGFloat = 11) {
+    let path = NSBezierPath(roundedRect: r, xRadius: 7, yRadius: 7)
+    let line: NSColor
+    let color: NSColor
+    if selected {
+        (hover ? PastureUI.cream : PastureUI.honey).setFill()
+        line = PastureUI.ink.withAlphaComponent(0.76)
+        color = PastureUI.ink
+    } else if onPaper {
+        (hover && enabled ? PastureUI.paper : PastureUI.paperShadow.withAlphaComponent(0.60)).setFill()
+        line = PastureUI.mutedInk.withAlphaComponent(enabled ? 0.34 : 0.16)
+        color = PastureUI.mutedInk.withAlphaComponent(enabled ? 1 : 0.55)
+    } else {
+        PastureUI.cream.withAlphaComponent(hover && enabled ? 0.16 : 0.07).setFill()
+        line = PastureUI.cream.withAlphaComponent(enabled ? 0.24 : 0.12)
+        color = PastureUI.cream.withAlphaComponent(enabled ? 1 : 0.48)
+    }
+    path.fill()
+    line.setStroke()
+    path.lineWidth = 1
+    path.stroke()
+    let font = gameFont(size, selected ? .heavy : .semibold)
+    let title = fitLine(label, font, max(0, r.width - 10))
+    inkText(title, center: NSPoint(x: r.midX, y: r.midY), font: font, color: color, outline: nil)
+}
+
+func overlayDivider(_ r: NSRect, y: CGFloat) {
+    PastureUI.mutedInk.withAlphaComponent(0.25).setFill()
+    NSRect(x: r.minX + 12, y: y, width: max(0, r.width - 24), height: 1).fill()
+}
+
 extension Game {
     var settingsTabs: [String] {
-        var a = [lz("🖥 牧场"), lz("🎮 玩法"), lz("🌗 季节"), lz("🌐 语言与存档"), lz("ℹ️ 关于与隐私"), lz("💾 存档")]
+        var a = [lz("🖥 牧场"), lz("🎮 玩法"), lz("🌗 季节"), lz("🌐 语言与存档"), lz("ℹ️ 关于与隐私")]
         #if DEBUG
         a.append(lz("🧪 测试"))   // 只在开发版里有
         #endif
@@ -65,41 +96,27 @@ extension Game {
             let alphas = [100, 80, 60, 40]
             let ai = alphas.firstIndex(of: Int((s.fieldAlpha * 100).rounded())) ?? -1
             return [
-                SetRow(label: lz("被别的应用盖住就收起来"), sub: s.hideBadge ? lz("盖住 15% 以上就收成右上角的小图标；点小图标回来") : lz("要先打开下面的「右上角小图标」"),
-                       ctl: .toggle(s.autoCollapse, { [weak self] in
-                           guard let self = self else { return }
-                           self.s.autoCollapse.toggle()
-                           if self.s.autoCollapse { self.s.hideBadge = true }
-                           self.save()
-                       })),
-                SetRow(label: lz("藏起来时显示右上角小图标"), sub: lz("点它叫回牧场；狼来了、有危险时会闪感叹号"),
-                       ctl: .toggle(s.hideBadge, { [weak self] in
-                           self?.s.hideBadge.toggle()
-                           self?.save()
-                       })),
-                SetRow(label: lz("小图标闪的时候响一声"), sub: s.soundOn ? lz("新出现危险时响一次；狼一直没赶走，每 30 秒再提醒") : lz("游戏音效关着，要先在「玩法」里打开音效"),
-                       ctl: .toggle(s.badgeSound, { [weak self] in
-                           self?.s.badgeSound.toggle()
-                           self?.save()
-                           self?.sfx("Ping", 0.4)
-                       })),
                 SetRow(label: lz("在 Dock 里显示图标"), sub: lz("点 Dock 图标叫出牧场；关掉就只在菜单栏显示 🐑"),
                        ctl: .toggle(s.showDock, { [weak self] in self?.appSetting("dock") })),
                 SetRow(label: lz("始终置顶"), sub: lz("牧场不会被其他窗口挡住"),
                        ctl: .toggle(s.pinnedOnTop, { [weak self] in self?.appSetting("pin") })),
-                SetRow(label: lz("鼠标穿透"), sub: lz("鼠标会穿过牧场点到后面的窗口，但点不到羊、也拖不动；之后从菜单栏 🐑 打开设置"),
+                SetRow(label: lz("鼠标穿透"), sub: lz("不挡桌面图标，但点不到羊；之后从菜单栏 🐑 打开设置"),
                        ctl: .toggle(s.clickThrough, { [weak self] in self?.appSetting("click") })),
                 SetRow(label: lz("草原浓度"), sub: lz("草原背景有多不透明"),
                        ctl: .seg(alphas.map { "\($0)%" }, ai, { [weak self] i in
                            self?.s.fieldAlpha = Double(alphas[i]) / 100
                            self?.save()
                        })),
-                SetRow(label: lz("牧场位置"), sub: lz("在屏幕上重新框一块地方放羊"),
+                SetRow(label: lz("牧场位置"), sub: lz("右下角「🗺 圈地」也行；平时按住空白处就能拖动"),
                        ctl: .button(lz("重新圈地"), false, { [weak self] in self?.appSetting("select") })),
-                SetRow(label: lz("放回原位"), sub: lz("回到屏幕底部的默认位置"),
+                SetRow(label: lz("放回原位"), sub: lz("回到屏幕底部，推荐的大小"),
                        ctl: .button(lz("放回底部"), false, { [weak self] in self?.appSetting("resetPos") })),
                 SetRow(label: lz("隐藏牧场"), sub: lz("点牧场上的 🙈 也行；从 Dock 图标或菜单栏 🐑 叫回来"),
                        ctl: .button(lz("暂时隐藏"), false, { [weak self] in self?.appSetting("hide") })),
+                SetRow(label: lz("藏起来时显示小图标"), sub: lz("屏幕右上角一只小羊，点一下牧场就回来；出事了会闪"),
+                       ctl: .toggle(s.hideBadge, { [weak self] in self?.appSetting("badge") })),
+                SetRow(label: lz("被挡住时自动收起"), sub: lz("别的应用窗口挡住牧场时，自动收成右上角的小羊图标"),
+                       ctl: .toggle(s.autoCollapse, { [weak self] in self?.appSetting("autoCollapse") })),
             ]
         case 1:
             let wolves = [1, 10, 15, 25, 45, 60]
@@ -108,6 +125,11 @@ extension Game {
                 SetRow(label: lz("音效"), sub: lz("剪毛、卖羊、狼叫的声音"),
                        ctl: .toggle(s.soundOn, { [weak self] in
                            self?.s.soundOn.toggle()
+                           self?.save()
+                       })),
+                SetRow(label: lz("狼来时浮上来"), sub: lz("狼来了，牧场浮到最前面提醒 10 秒"),
+                       ctl: .toggle(s.wolfPopUp, { [weak self] in
+                           self?.s.wolfPopUp.toggle()
                            self?.save()
                        })),
                 SetRow(label: lz("狼来的间隔（分钟）"), sub: lz("季节还会再调整"),
@@ -122,8 +144,13 @@ extension Game {
                            self?.s.marketElapsed = 0
                            self?.save()
                        })),
-                SetRow(label: lz("暂停放羊"), sub: lz("开会时用：狼不来，时间不走"),
+                SetRow(label: lz("暂停放羊"), sub: lz("右下角「⏸ 暂停」也行：狼不来、账单不涨、人生时钟停住"),
                        ctl: .toggle(paused, { [weak self] in self?.appSetting("pause") })),
+                SetRow(label: lz("😴 走开 10 分钟自动暂停"), sub: lz("合上电脑、锁屏、睡眠、退出游戏时总会自动暂停；羊照常长大（最多按 8 小时算）"),
+                       ctl: .toggle(s.autoPauseIdle, { [weak self] in
+                           self?.s.autoPauseIdle.toggle()
+                           self?.save()
+                       })),
             ]
         case 2:
             let seasons: [Season] = [.spring, .summer, .autumn, .winter]
@@ -169,9 +196,7 @@ extension Game {
                            self?.closeSettings()
                            self?.openRules()
                        })),
-                SetRow(label: lz("💾 存档"), sub: lz("像游戏机一样存几份人生：新建、读取、改名"),
-                       ctl: .button(lz("打开"), false, { [weak self] in self?.settingsTab = 5 })),
-                SetRow(label: lz("重新开始"), sub: lz("只清空当前存档；想保留现在的进度，先去「💾 存档」新建"),
+                SetRow(label: lz("重新开始"), sub: lz("羊群、金币、称号清空，设置保留"),
                        ctl: .button(lz("重新开始…"), true, { [weak self] in self?.appSetting("restart") })),
                 SetRow(label: lz("退出游戏"), sub: lz("进度会自动保存"),
                        ctl: .button(lz("退出"), true, { [weak self] in self?.appSetting("quit") })),
@@ -187,8 +212,6 @@ extension Game {
                 SetRow(label: lz("🔔 通知"), sub: lz("狼来了、年终结算会发通知；可以在「系统设置 → 通知」里关掉"),
                        ctl: .info(Notifier.shared.useSystem ? lz("已开启") : lz("未开启"))),
             ]
-        case 5:
-            return slotRows()
         default:
             #if DEBUG
             return [
@@ -212,8 +235,6 @@ extension Game {
                            self?.closeSettings()
                            self?.showDailySummary(late: false)
                        })),
-                SetRow(label: lz("📸 App Store 截图"), sub: lz("用游戏真实画面合成 5 张 2880×1800 截图（当前语言）"),
-                       ctl: .button(lz("生成"), false, { [weak self] in self?.appSetting("storeShots") })),
             ]
             #else
             return []
@@ -231,13 +252,8 @@ extension PastureView {
             ? NSRect(x: base.minX, y: base.minY - base.height - 4, width: base.width, height: base.height)
             : NSRect(x: base.minX - base.width - 4, y: base.minY, width: base.width, height: base.height)
         settingsBtnRect = r
-        let c = r.insetBy(dx: 4, dy: 4)
-        rgb(0.4, 0.3, 0.2).setFill()
-        NSBezierPath(ovalIn: c.offsetBy(dx: 0, dy: -2)).fill()
-        let face = NSBezierPath(ovalIn: c)
-        NSGradient(colors: [rgb(0.85, 0.88, 0.9), rgb(0.6, 0.65, 0.7)])?.draw(in: face, angle: -90)
-        inkStroke(face, inkBrown, 1.8)
-        drawEmoji("⚙️", at: NSPoint(x: c.midX, y: c.midY), size: 14, flip: false)
+        iconButton("⚙️", in: r.insetBy(dx: 4, dy: 4), accent: rgb(0.59, 0.73, 0.69),
+                   hover: g.hoverPoint.map(r.contains) ?? false, active: g.settingsOpen)
     }
 
     func settingsHoverTip(_ g: Game, _ hp: NSPoint) -> Bool {
@@ -281,52 +297,44 @@ extension PastureView {
         let card = NSRect(x: (W - cw) / 2, y: 7, width: cw, height: ch)
         settingsCardRect = card
         parchment(card, radius: 14)
-        let brown = rgb(0.35, 0.2, 0.05)
+        let brown = PastureUI.ink
+        let hovered = g.hoverPoint
 
         // 标题 + 分页
         let tabs = g.settingsTabs
         let sel = min(max(0, g.settingsTab), tabs.count - 1)
         let ty = card.maxY - 8 - 22
         var x = card.minX + 12
-        if cw >= 560 {
-            let title = lz("⚙️ 设置")
-            let tf = handFont(14.5)
-            (title as NSString).draw(at: NSPoint(x: x, y: ty + 3), withAttributes: [.font: tf, .foregroundColor: brown])
-            x += (title as NSString).size(withAttributes: [.font: tf]).width + 16
+        let tabFont = gameFont(11.5, .heavy)
+        let tabAttrs: [NSAttributedString.Key: Any] = [.font: tabFont]
+        let full = tabs.reduce(CGFloat(0)) { $0 + max(26, GameIcons.textSize($1, with: tabAttrs).width + 16) + 6 }
+        let title = lz("⚙️ 设置")
+        let titleAttrs: [NSAttributedString.Key: Any] = [.font: handFont(14.5), .foregroundColor: brown]
+        let titleWidth = GameIcons.textSize(title, with: titleAttrs).width + 16
+        if x + titleWidth + full <= card.maxX - 42 {
+            GameIcons.drawText(title, at: NSPoint(x: x, y: ty + 3), with: titleAttrs)
+            x += titleWidth
         }
-        let tabFont = gameFont(11.5, .bold)
-        let full = tabs.reduce(CGFloat(0)) { $0 + ($1 as NSString).size(withAttributes: [.font: tabFont]).width + 24 }
-        let short = x + full > card.maxX - 40
+        let short = x + full > card.maxX - 42
         settingsTabRects = []
         for (i, tab) in tabs.enumerated() {
             let label = short ? String(tab.split(separator: " ").first ?? "") : tab
-            let w = (label as NSString).size(withAttributes: [.font: tabFont]).width + 18
+            let w = max(26, GameIcons.textSize(label, with: tabAttrs).width + 16)
             let r = NSRect(x: x, y: ty, width: w, height: 22)
             settingsTabRects.append(r)
-            let tp = wobblyPath(r, radius: 11, amp: 0.45, seed: i * 17 + 5)
-            if i == sel {
-                NSGradient(colors: [rgb(1, 0.75, 0.3), rgb(0.9, 0.5, 0.1)])?.draw(in: tp, angle: -90)
-                inkStroke(tp, inkBrown, 1.6)
-                inkText(label, center: NSPoint(x: r.midX, y: r.midY), font: gameFont(11.5, .heavy), color: .white, outline: rgb(0.45, 0.22, 0.02))
-            } else {
-                rgb(0.95, 0.85, 0.65).setFill()
-                tp.fill()
-                inkStroke(tp, inkBrown.withAlphaComponent(0.6), 1.1)
-                centered(label, in: r, size: 11.5, color: rgb(0.45, 0.28, 0.08), weight: .bold)
-            }
+            overlayTab(label, in: r, selected: i == sel, hover: hovered.map(r.contains) ?? false, size: 11.5)
             x += w + 6
         }
         settingsCloseRect = NSRect(x: card.maxX - 32, y: ty, width: 22, height: 22)
-        let cbp = wobblyPath(settingsCloseRect, radius: 11, amp: 0.4, seed: 9)
-        rgb(0.85, 0.55, 0.2).setFill()
-        cbp.fill()
-        inkStroke(cbp, inkBrown, 1.6)
-        centered("✕", in: settingsCloseRect, size: 12, color: .white)
+        overlayTab("✕", in: settingsCloseRect, hover: hovered.map(settingsCloseRect.contains) ?? false, size: 12)
+        overlayDivider(card, y: ty - 5)
 
         // 设置项：宽的时候分两栏
         settingsHits = []
         let rows = g.settingsRows(sel)
-        let area = NSRect(x: card.minX + 16, y: card.minY + 10, width: cw - 32, height: ty - 10 - (card.minY + 10))
+        let footer: CGFloat = g.s.clickThrough ? 24 : 10
+        let area = NSRect(x: card.minX + 16, y: card.minY + footer, width: cw - 32,
+                          height: ty - 10 - (card.minY + footer))
         let cols = cw >= 620 && rows.count > 2 ? 2 : 1
         let perCol = (rows.count + cols - 1) / cols
         let colGap: CGFloat = 22
@@ -338,27 +346,27 @@ extension PastureView {
             let rr = NSRect(x: area.minX + CGFloat(c) * (colW + colGap), y: area.maxY - CGFloat(rI + 1) * rowH, width: colW, height: rowH)
             // 隔行底色
             if rI % 2 == 0 {
-                rgb(0.55, 0.38, 0.15, 0.07).setFill()
-                NSBezierPath(roundedRect: rr.insetBy(dx: -6, dy: 1), xRadius: 8, yRadius: 8).fill()
+                PastureUI.paperShadow.withAlphaComponent(0.42).setFill()
+                NSBezierPath(roundedRect: rr.insetBy(dx: -6, dy: 2), xRadius: 7, yRadius: 7).fill()
             }
             let ctlW = drawControl(row.ctl, in: rr, t: t, measureOnly: true)
             let lw = rr.width - ctlW - 12
             let lf = gameFont(12.5, .heavy), sf = gameFont(10.5, .medium)
+            let label = fitLine(row.label, lf, lw)
+            let labelAttrs: [NSAttributedString.Key: Any] = [.font: lf, .foregroundColor: brown]
+            let labelY = showSub ? rr.midY + 1 : rr.midY - GameIcons.textSize(label, with: labelAttrs).height / 2
+            GameIcons.drawText(label, at: NSPoint(x: rr.minX + 4, y: labelY), with: labelAttrs)
             if showSub {
-                (fitLine(row.label, lf, lw) as NSString).draw(at: NSPoint(x: rr.minX + 4, y: rr.midY + 1), withAttributes: [.font: lf, .foregroundColor: brown])
-                (fitLine(row.sub, sf, lw) as NSString).draw(at: NSPoint(x: rr.minX + 4, y: rr.midY - 15),
-                                                           withAttributes: [.font: sf, .foregroundColor: rgb(0.45, 0.32, 0.18)])
-            } else {
-                let h = (row.label as NSString).size(withAttributes: [.font: lf]).height
-                (fitLine(row.label, lf, lw) as NSString).draw(at: NSPoint(x: rr.minX + 4, y: rr.midY - h / 2), withAttributes: [.font: lf, .foregroundColor: brown])
+                GameIcons.drawText(fitLine(row.sub, sf, lw), at: NSPoint(x: rr.minX + 4, y: rr.midY - 15),
+                                   with: [.font: sf, .foregroundColor: PastureUI.mutedInk])
             }
             _ = drawControl(row.ctl, in: rr, t: t, measureOnly: false)
         }
         if g.s.clickThrough {
             let note = lz("💡 鼠标穿透开着：关掉设置后就点不到牧场了，从菜单栏 🐑 →「⚙️ 设置…」再打开")
             let nf = gameFont(10, .semibold)
-            (fitLine(note, nf, area.width) as NSString).draw(at: NSPoint(x: area.minX, y: card.minY + 4),
-                                                            withAttributes: [.font: nf, .foregroundColor: rgb(0.7, 0.35, 0.1)])
+            GameIcons.drawText(fitLine(note, nf, area.width), at: NSPoint(x: area.minX, y: card.minY + 5),
+                               with: [.font: nf, .foregroundColor: rgb(0.61, 0.31, 0.11)])
         }
     }
 
@@ -371,25 +379,25 @@ extension PastureView {
             let w: CGFloat = 42, h: CGFloat = 22
             if measureOnly { return w }
             let r = NSRect(x: rr.maxX - w - 4, y: rr.midY - h / 2, width: w, height: h)
-            let p = wobblyPath(r, radius: h / 2, amp: 0.4, seed: Int(r.minY))
-            if on {
-                NSGradient(colors: [rgb(0.5, 0.85, 0.35), rgb(0.25, 0.6, 0.18)])?.draw(in: p, angle: -90)
-            } else {
-                rgb(0.8, 0.74, 0.64).setFill()
-                p.fill()
-            }
-            inkStroke(p, inkBrown, 1.5)
+            let p = NSBezierPath(roundedRect: r, xRadius: h / 2, yRadius: h / 2)
+            (on ? PastureUI.fieldShadow : PastureUI.paperShadow).setFill()
+            p.fill()
+            PastureUI.mutedInk.withAlphaComponent(on ? 0.75 : 0.48).setStroke()
+            p.lineWidth = 1
+            p.stroke()
             let kd = h - 6
             let kx = on ? r.maxX - 3 - kd : r.minX + 3
             let knob = NSBezierPath(ovalIn: NSRect(x: kx, y: r.minY + 3, width: kd, height: kd))
-            NSColor.white.setFill()
+            PastureUI.cream.setFill()
             knob.fill()
-            inkStroke(knob, inkBrown.withAlphaComponent(0.7), 1.2)
+            PastureUI.ink.withAlphaComponent(0.52).setStroke()
+            knob.lineWidth = 0.75
+            knob.stroke()
             settingsHits.append((r.insetBy(dx: -6, dy: -4), f))
             return w
         case .seg(let opts, let cur, let f):
             let font = gameFont(11, .heavy)
-            let ws = opts.map { max(30, ($0 as NSString).size(withAttributes: [.font: font]).width + 16) }
+            let ws = opts.map { max(30, GameIcons.textSize($0, with: [.font: font]).width + 16) }
             let gap: CGFloat = 4
             let total = ws.reduce(0, +) + gap * CGFloat(max(0, opts.count - 1))
             if measureOnly { return total }
@@ -397,64 +405,31 @@ extension PastureView {
             let h: CGFloat = 22
             for (i, o) in opts.enumerated() {
                 let r = NSRect(x: x, y: rr.midY - h / 2, width: ws[i], height: h)
-                let p = wobblyPath(r, radius: 8, amp: 0.4, seed: i * 7 + Int(r.minY))
                 let hover = hp.map { r.contains($0) } ?? false
-                if i == cur {
-                    NSGradient(colors: [rgb(1, 0.78, 0.3), rgb(0.9, 0.5, 0.1)])?.draw(in: p, angle: -90)
-                    inkStroke(p, inkBrown, 1.5)
-                    inkText(o, center: NSPoint(x: r.midX, y: r.midY), font: font, color: .white, outline: rgb(0.45, 0.22, 0.02))
-                } else {
-                    (hover ? rgb(1, 0.93, 0.75) : rgb(0.96, 0.88, 0.7)).setFill()
-                    p.fill()
-                    inkStroke(p, inkBrown.withAlphaComponent(0.55), 1.1)
-                    centered(o, in: r, size: 11, color: rgb(0.45, 0.28, 0.08), weight: .heavy)
-                }
+                overlayTab(o, in: r, selected: i == cur, hover: hover)
                 settingsHits.append((r, { f(i) }))
                 x += ws[i] + gap
             }
             return total
         case .info(let s):
             let font = gameFont(11.5, .heavy)
-            let w = (s as NSString).size(withAttributes: [.font: font]).width + 8
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: PastureUI.mutedInk]
+            let sz = GameIcons.textSize(s, with: attrs)
+            let w = sz.width + 8
             if measureOnly { return w }
-            let sz = (s as NSString).size(withAttributes: [.font: font])
-            (s as NSString).draw(at: NSPoint(x: rr.maxX - w, y: rr.midY - sz.height / 2),
-                                 withAttributes: [.font: font, .foregroundColor: rgb(0.45, 0.28, 0.08)])
+            GameIcons.drawText(s, at: NSPoint(x: rr.maxX - w, y: rr.midY - sz.height / 2), with: attrs)
             return w
-        case .buttons(let list):
-            let font = gameFont(11.5, .heavy)
-            let ws = list.map { max(34, ($0.0 as NSString).size(withAttributes: [.font: font]).width + 20) }
-            let gap: CGFloat = 6
-            let total = ws.reduce(0, +) + gap * CGFloat(max(0, list.count - 1))
-            if measureOnly { return total }
-            var x = rr.maxX - total - 4
-            for (k, b) in list.enumerated() {
-                let r = NSRect(x: x, y: rr.midY - 13, width: ws[k], height: 26)
-                let hover = hp.map { r.contains($0) } ?? false
-                let pal: (NSColor, NSColor, NSColor) = b.1 == 1 ? (rgb(1, 0.6, 0.5), rgb(0.85, 0.3, 0.25), rgb(0.5, 0.12, 0.08))
-                    : (b.1 == 2 ? (rgb(0.99, 0.94, 0.82), rgb(0.87, 0.77, 0.58), rgb(0.5, 0.33, 0.15))
-                                : (rgb(1, 0.85, 0.45), rgb(0.92, 0.58, 0.16), rgb(0.45, 0.24, 0.04)))
-                let face = inkButton(r, top: pal.0, bottom: pal.1, edge: pal.2, hover: hover, seed: Int(r.minX) * 3 + Int(r.minY))
-                if b.1 == 2 {
-                    inkText(b.0, center: NSPoint(x: face.midX, y: face.midY), font: font, color: rgb(0.32, 0.18, 0.06), outline: nil)
-                } else {
-                    inkText(b.0, center: NSPoint(x: face.midX, y: face.midY), font: font, color: .white, outline: pal.2)
-                }
-                settingsHits.append((r, b.2))
-                x += ws[k] + gap
-            }
-            return total
         case .button(let title, let danger, let f):
             let font = gameFont(11.5, .heavy)
-            let w = max(64, (title as NSString).size(withAttributes: [.font: font]).width + 24)
+            let w = max(64, GameIcons.textSize(title, with: [.font: font]).width + 24)
             if measureOnly { return w }
             let r = NSRect(x: rr.maxX - w - 4, y: rr.midY - 13, width: w, height: 26)
             let hover = hp.map { r.contains($0) } ?? false
             let face = danger
-                ? inkButton(r, top: rgb(1, 0.6, 0.5), bottom: rgb(0.85, 0.3, 0.25), edge: rgb(0.5, 0.12, 0.08), hover: hover, seed: Int(r.minY))
-                : inkButton(r, top: rgb(1, 0.85, 0.45), bottom: rgb(0.92, 0.58, 0.16), edge: rgb(0.45, 0.24, 0.04), hover: hover, seed: Int(r.minY))
-            inkText(title, center: NSPoint(x: face.midX, y: face.midY), font: font, color: .white,
-                    outline: danger ? rgb(0.5, 0.12, 0.08) : rgb(0.45, 0.24, 0.04))
+                ? inkButton(r, top: rgb(0.77, 0.34, 0.25), bottom: rgb(0.60, 0.23, 0.16), edge: rgb(0.43, 0.19, 0.13), hover: hover, seed: Int(r.minY))
+                : inkButton(r, top: PastureUI.cream, bottom: PastureUI.honey, edge: PastureUI.mutedInk, hover: hover, seed: Int(r.minY))
+            inkText(title, center: NSPoint(x: face.midX, y: face.midY), font: font,
+                    color: danger ? PastureUI.cream : PastureUI.ink, outline: nil)
             settingsHits.append((r, f))
             return w
         }
@@ -472,12 +447,17 @@ extension AppDelegate {
             g.save()
             applyLevel()
         case "select":
+            guard !(g.aiControl && AIManager.shared.acting) else { return }
             g.closeSettings()
-            startSelection()
+            startSelection(firstRun: false)
         case "resetPos":
             resetPosition()
         case "hide":
             hidePasture()
+        case "badge":
+            toggleHideBadge()
+        case "autoCollapse":
+            toggleAutoCollapse()
         case "dock":
             toggleDock()
         case "pause":
@@ -489,8 +469,6 @@ extension AppDelegate {
         case "restart":
             g.closeSettings()
             resetGame()
-        case "slotNew", "slotLoad", "slotDel", "slotRename":
-            handleSlotSetting(a, v)
         case "quit":
             quit()
         case "privacy":
@@ -498,11 +476,6 @@ extension AppDelegate {
             showPrivacy()
         case "support":
             showSupport()
-        #if DEBUG
-        case "storeShots":
-            g.closeSettings()
-            makeStoreShots()
-        #endif
         case "testDisaster":
             g.closeSettings()
             testDisaster()

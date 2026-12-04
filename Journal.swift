@@ -239,9 +239,9 @@ extension WealthView {
         let ps = NSMutableParagraphStyle()
         ps.lineBreakMode = .byTruncatingTail
         ps.alignment = right ? .right : .left
-        (s as NSString).draw(in: r, withAttributes: [
+        gameAttributedText(s, attributes: [
             .font: gameFont(size, weight), .foregroundColor: color, .paragraphStyle: ps,
-        ])
+        ]).draw(in: r)
     }
 
     func drawJournal(_ g: Game, _ r: NSRect, t: CGFloat) {

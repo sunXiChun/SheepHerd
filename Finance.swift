@@ -112,6 +112,7 @@ extension Game {
         let cf = Int(cashflowPerHour.rounded())
         return lz("💸 现金流 {0}{1}/时 = 被动 +{2} − 支出 {3}", cf >= 0 ? "+" : "", cf, rateStr(passivePerHour), rateStr(expensePerHour))
             + lz(" · 本年已花 {0}💰 · ❤️{1} ⭐{2} · 点开看账本", Int(billSoFar.rounded()) + paidSoFar, Int(s.happy.rounded()), Int(s.rep.rounded()))
+            + (alerts.first { $0.tab == 1 }.map { " · " + $0.icon + " " + $0.text } ?? "")
     }
 
     /// 收支分类在存档里统一存中文：切换语言后同一类不会被拆成两行
@@ -196,7 +197,8 @@ extension Game {
         let (principal, sharkDue) = takeDuePrincipal()
         s.coins -= principal
 
-        // 现金不够：先卖最不值钱的大羊，没有大羊再卖最大的小羊
+        // 现金不够：先被逼找钱庄老马借高利贷（年息 30%）；借不满，再卖最不值钱的大羊，没有大羊再卖最大的小羊
+        let sharked = forcedSharkLoan()
         var forced = 0
         while s.coins < 0, let idx = fireSaleTarget() {
             let sh = s.sheep.remove(at: idx)
@@ -230,6 +232,12 @@ extension Game {
             msg += lz("\n🏦 还到期本金 -{0}", fmt(principal))
             diary(lz("还清到期贷款本金 {0}💰", fmt(principal)))
         }
+        if sharked > 0 {
+            msg += lz("\n💀 现金不够付账单，被逼找老马借了高利贷 {0}💰\n年息 30%，{1} 年后连本带利还，到期还不上会被拍卖", fmt(sharked), Bank.sharkTerm)
+            let tip = lz("高利贷能救急，救不了穷。")
+            if learn(tip) { msg += "\n💡 \(tip)" }
+            sfx("Sosumi", 0.4)
+        }
         if forced > 0 {
             msg += lz("\n🔨 现金不够，贱卖了 {0} 只羊", forced)
             diary(lz("现金不够付账，贱卖了 {0} 只羊", forced))
@@ -248,10 +256,11 @@ extension Game {
             sfx("Sosumi", 0.4)
         }
         if principal > 0 && (forced > 0 || !soldAssets.isEmpty || debt > 0) { msg += noteDefault(shark: sharkDue) }
+        else if principal > 0 && sharkDue && sharked > 0 { msg += lz("\n🔁 旧的高利贷没钱还，只能借新的还旧的：越滚越大") }
         if debt > 0 { msg += goBankrupt(debt) }
         if net < 0 && forced == 0 && debt == 0 { msg += lz("\n这一年入不敷出，在吃老本") }
         s.year += 1   // 日记写完再长一岁
-        banner(msg, 6)
+        banner(msg, sharked > 0 || forced > 0 ? 9 : 6)
         save()
     }
 
@@ -369,7 +378,8 @@ extension Game {
             lz("游戏开着每 1 小时 = 人生 1 年（暂停、锁屏、睡眠、退出时人生时钟也停）。你现在 {0} 岁。", age),
             lz("• 每年要付：🏠 生活费（住处越好越贵：草棚 12 → 海岛 400💰/时）、🐑 每只羊 {0}💰/时饲料兽医、👷 羊超过 {1} 只每 {2} 只雇 1 人 {3}💰/时", rateStr(Finance.sheepUpkeep), Finance.freeHands, Finance.sheepPerWorker, Int(Finance.workerWage)),
             lz("• 📈 物价每年涨 2%：生活费、养羊、雇工都会慢慢变贵（现在是 18 岁时的 {0}%）。被动收入要跑赢物价", Int((priceLevel * 100).rounded())),
-            lz("• 每小时年终结算一次（到期的贷款本金也在这时还）。现金不够 → 大羊按身价 7 折贱卖 → 卖股票 → 卖产业；全卖光还不够 → 破产"),
+            lz("• 每小时年终结算一次（到期的贷款本金也在这时还）。现金不够 → 先被逼找钱庄老马借高利贷（年息 30%）→ 借不满再把大羊按身价 7 折贱卖 → 卖股票 → 卖产业；全卖光还不够 → 破产"),
+            lz("• 左上角红条会提前告诉你：年终缺口多少、还剩几分钟、是不是已经撑不过去；欠着高利贷时，金币下面挂着红色的 💀 负债牌"),
             lz("• 结算前 10 分钟如果现金不够，会提前提醒你"),
             lz("• 💸 现金流 = 被动收入 − 支出。被动收入来自 🏪 产业和股票分红；剪毛、卖羊是主动收入，一停手就没了"),
             lz("• 🏝 财务自由 = 被动收入 ÷ 支出，到 100% 就跳出「放羊圈」：不干活日子也过得下去"),
@@ -383,58 +393,65 @@ extension Game {
 extension PastureView {
     func drawFinancePanel(_ g: Game, t: CGFloat) {
         let W = bounds.width, H = bounds.height
+        let cf = g.cashflowPerHour
+        let cfText = splitIcon(lz("💸 {0}{1}/时", cf >= 0 ? "+" : "", Int(cf.rounded()))).1
+        let clock = lz("{0}{1}岁 ⏱{2}分", "", g.age, Int(ceil(g.yearLeft / 60)))
+        let hv = g.s.happy, ht = g.happyTarget
+        let arrow = ht > hv + 1 ? "▲" : (ht < hv - 1 ? "▼" : "")
+        let repText = "\(Int(g.s.rep.rounded())) \(g.repTitle)"
+
+        // 面板宽度跟着内容走：第一行（现金流 + 年龄倒计时）、第三行（幸福 + 声望）都要放得下
+        let row1 = 9 + 16 + hudWidth(cfText, gameMono(11.5, .heavy)) + 8 + 14 + hudWidth(clock, gameMono(9.5, .semibold)) + 9
+        let row3 = 9 + 13 + min(40, hudWidth("\(Int(hv.rounded()))▲", gameMono(9.5, .bold))) + 10 + 13 + hudWidth(repText, gameMono(9.5, .bold)) + 9
+        HUD.finW = min(HUD.finMaxW, max(HUD.finMinW, ceil(max(row1, row3))))
+
         let r = NSRect(x: W - 10 - HUD.finW, y: H - 10 - 46 - 6 - HUD.finH, width: HUD.finW, height: HUD.finH)
         financeRect = r
         panel(r, radius: 9)
-        if g.s.coins < 0 || g.billWarned {
+        if g.s.coins < 0 || g.billWarned || (g.yearShortfall > 0 && g.yearLeft < 900) || g.sharkLoanTotal > 0 {
             rgb(1, 0.35, 0.3, 0.55 + 0.35 * sin(t * 5)).setStroke()
             let bp = NSBezierPath(roundedRect: r, xRadius: 9, yRadius: 9)
             bp.lineWidth = 2
             bp.stroke()
         }
         let left = r.minX + 9, right = r.maxX - 9
-        let white = NSColor(white: 1, alpha: 0.85)
+        let white = PastureUI.cream
         let sf = gameMono(9.5, .semibold), bf = gameMono(9.5, .bold)
 
         // 第一行：💸 现金流（左）· 🌱 年龄和年终倒计时（右）
-        let cf = g.cashflowPerHour
         let y1 = r.maxY - 20
         drawEmoji("💸", at: NSPoint(x: left + 6, y: hudMid(y1, gameMono(11.5, .heavy))), size: 12, flip: false)
-        let cfText = splitIcon(lz("💸 {0}{1}/时", cf >= 0 ? "+" : "", Int(cf.rounded()))).1
         let w1 = hudText(cfText, x: left + 16, y: y1, maxW: (right - left) * 0.52, size: 11.5,
-                         color: cf >= 0 ? rgb(0.6, 1, 0.5) : rgb(1, 0.58, 0.48)) { gameMono($0, .heavy) }
-        let clock = lz("{0}{1}岁 ⏱{2}分", "", g.age, Int(ceil(g.yearLeft / 60)))
+                         color: cf >= 0 ? rgb(0.78, 0.90, 0.53) : rgb(1, 0.64, 0.55)) { gameMono($0, .heavy) }
         let cw = hudText(clock, x: right, y: y1 + 1, maxW: right - (left + 16 + w1 + 8) - 14, size: 9.5,
-                         color: g.billWarned ? rgb(1, 0.65, 0.3) : NSColor(white: 1, alpha: 0.8), right: true) { gameMono($0, .semibold) }
+                         color: g.billWarned ? rgb(1, 0.72, 0.43) : white.withAlphaComponent(0.84), right: true) { gameMono($0, .semibold) }
         if cw > 0 { drawEmoji(g.stage.icon, at: NSPoint(x: right - cw - 7, y: hudMid(y1 + 1, sf)), size: 10, flip: false) }
 
         // 第二行：财务自由进度条 + 🏝/🚀 百分比
         let y2 = r.minY + 21
-        let bar = NSRect(x: left, y: y2 + 3.5, width: (right - left) * (HUD.wide ? 0.4 : 0.45), height: 6)
-        rgb(0, 0, 0, 0.45).setFill()
-        NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3).fill()
+        let bar = NSRect(x: left, y: y2 + 3.5, width: (right - left) * (HUD.wide ? 0.4 : 0.45), height: 5)
+        PastureUI.woodShadow.withAlphaComponent(0.70).setFill()
+        NSBezierPath(roundedRect: bar, xRadius: 2.5, yRadius: 2.5).fill()
         let f = CGFloat(g.freedom)
         if f > 0 {
-            let fr = NSRect(x: bar.minX, y: bar.minY, width: max(6, bar.width * f), height: bar.height)
-            NSGradient(colors: [rgb(0.4, 0.85, 1), rgb(0.2, 0.6, 0.95)])?
-                .draw(in: NSBezierPath(roundedRect: fr, xRadius: 3, yRadius: 3), angle: 0)
+            let fr = NSRect(x: bar.minX, y: bar.minY, width: max(5, bar.width * f), height: bar.height)
+            rgb(0.53, 0.80, 0.75).setFill()
+            NSBezierPath(roundedRect: fr, xRadius: 2.5, yRadius: 2.5).fill()
         }
         let (fi, fname) = splitIcon(g.s.fastTrack ? lz("🚀 快车道 ") : lz("🏝 自由 "))
         let lx = bar.maxX + 7
         if !fi.isEmpty { drawEmoji(fi, at: NSPoint(x: lx + 5, y: hudMid(y2, bf)), size: 10, flip: false) }
         hudText(fname + " \(Int((g.freedom * 100).rounded()))%", x: lx + 13, y: y2, maxW: right - lx - 13, size: 9.5,
-                color: rgb(0.6, 0.88, 1)) { gameMono($0, .bold) }
+                color: rgb(0.68, 0.86, 0.81)) { gameMono($0, .bold) }
 
         // 第三行：❤️ 幸福 · ⭐ 声望和称号
         let y3 = r.minY + 5
-        let hv = g.s.happy, ht = g.happyTarget
-        let arrow = ht > hv + 1 ? "▲" : (ht < hv - 1 ? "▼" : "")
         drawEmoji("❤️", at: NSPoint(x: left + 5, y: hudMid(y3, bf)), size: 10, flip: false)
         let hw = hudText("\(Int(hv.rounded()))\(arrow)", x: left + 13, y: y3, maxW: 40, size: 9.5,
                          color: hv < 30 ? rgb(1, 0.55, 0.45) : white) { gameMono($0, .bold) }
         let sx = left + 13 + hw + 10
         drawEmoji("⭐", at: NSPoint(x: sx + 5, y: hudMid(y3, bf)), size: 10, flip: false)
-        hudText("\(Int(g.s.rep.rounded())) \(g.repTitle)", x: sx + 13, y: y3, maxW: right - sx - 13, size: 9.5,
+        hudText(repText, x: sx + 13, y: y3, maxW: right - sx - 13, size: 9.5,
                 color: white) { gameMono($0, .bold) }
     }
 
@@ -448,38 +465,41 @@ extension PastureView {
 
         // 收起状态（或狼来了）：顶部一个紫色小条
         if !g.choiceOpen || g.wolfActive {
-            let text = lz("📜 待抉择：{0}", c.title) + (g.wolfActive ? lz("（先赶狼）") : lz("  点我查看"))
-            let attrs: [NSAttributedString.Key: Any] = [.font: gameFont(11, .heavy),
-                                                        .foregroundColor: NSColor.white]
-            let sz = (text as NSString).size(withAttributes: attrs)
-            let w = min(sz.width + 22, W - 20)
+            let label = lz("📜 待抉择：{0}", c.title) + (g.wolfActive ? lz("（先赶狼）") : lz("  点我查看"))
+            let font = gameFont(11, .heavy)
+            let text = fitLine(label, font, W - 42)
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: PastureUI.cream]
+            let sz = GameIcons.textSize(text, with: attrs)
+            let w = sz.width + 22
             let r = NSRect(x: W / 2 - w / 2, y: H - 84, width: w, height: sz.height + 8)
             choicePillRect = r
-            let grow = 2 + 2 * sin(t * 4)
-            let p = wobblyPath(r.insetBy(dx: -grow, dy: -grow * 0.3), radius: r.height / 2, amp: 0.5, seed: 21)
-            NSGradient(colors: [rgb(0.62, 0.38, 0.95), rgb(0.42, 0.22, 0.75)])?.draw(in: p, angle: -90)
-            inkStroke(p, rgb(0.2, 0.08, 0.36), 1.8)
-            (text as NSString).draw(in: r.insetBy(dx: 11, dy: 4), withAttributes: attrs)
+            let p = NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8)
+            rgb(0.32, 0.24, 0.38).setFill()
+            p.fill()
+            rgb(0.96, 0.83, 0.67, 0.44 + 0.18 * sin(t * 4)).setStroke()
+            p.lineWidth = 1.2
+            p.stroke()
+            GameIcons.drawText(text, at: NSPoint(x: r.minX + 11, y: r.minY + 4), with: attrs)
             return
         }
 
-        NSColor(white: 0, alpha: 0.28).setFill()
+        PastureUI.woodShadow.withAlphaComponent(0.40).setFill()
         bounds.fill(using: .sourceOver)
         let cw = min(540, W - 40)
         let inner = cw - 28
         let n = max(1, c.options.count)
         let btnH: CGFloat = 40
-        let (ta, ts) = textBlock(c.title, font: handFont(15.5), color: rgb(0.3, 0.15, 0.45),
+        let (ta, ts) = textBlock(c.title, font: handFont(15.5), color: PastureUI.ink,
                                  maxWidth: inner - 100, align: .left)
         let headH = max(24, ts.height)
-        let chrome = 12 + headH + 6 + 10 + btnH + 12
+        let chrome = 12 + headH + 10 + 10 + btnH + 12
         let maxBody = max(20, H - 12 - chrome)
         var fs: CGFloat = 12
-        var (ba, bs) = textBlock(c.body, font: gameFont(fs), color: NSColor(white: 0.15, alpha: 1),
+        var (ba, bs) = textBlock(c.body, font: gameFont(fs), color: PastureUI.ink,
                                  maxWidth: inner, align: .left)
         while bs.height > maxBody && fs > 8.5 {
             fs -= 0.5
-            (ba, bs) = textBlock(c.body, font: gameFont(fs), color: NSColor(white: 0.15, alpha: 1),
+            (ba, bs) = textBlock(c.body, font: gameFont(fs), color: PastureUI.ink,
                                  maxWidth: inner, align: .left)
         }
         let bodyH = min(bs.height, maxBody)
@@ -489,19 +509,21 @@ extension PastureView {
         parchment(card, radius: 14, purple: true)
 
         var y = card.maxY - 12 - headH
-        drawEmoji(c.icon, at: NSPoint(x: card.minX + 26, y: y + headH / 2), size: 22, flip: false)
+        let badge = NSRect(x: card.minX + 14, y: y + (headH - 25) / 2, width: 25, height: 25)
+        iconButton(c.icon, in: badge, accent: rgb(0.77, 0.68, 0.78))
         ta.draw(in: NSRect(x: card.minX + 46, y: y + (headH - ts.height) / 2, width: inner - 100, height: ts.height))
         choiceLaterRect = NSRect(x: card.maxX - 62, y: card.maxY - 32, width: 52, height: 22)
-        centered(lz("稍后 ▾"), in: choiceLaterRect, size: 10.5, color: NSColor(white: 0.45, alpha: 1), weight: .semibold)
-        y -= 6 + bodyH
+        overlayTab(lz("稍后 ▾"), in: choiceLaterRect, hover: g.hoverPoint.map(choiceLaterRect.contains) ?? false, size: 10.5)
+        overlayDivider(card, y: y - 4)
+        y -= 10 + bodyH
         ba.draw(in: NSRect(x: card.minX + 14, y: y, width: inner, height: bodyH))
 
         let gap: CGFloat = 8
         let bw = (inner - gap * CGFloat(n - 1)) / CGFloat(n)
-        let pals: [(NSColor, NSColor)] = [
-            (rgb(0.45, 0.8, 0.32), rgb(0.24, 0.56, 0.16)),
-            (rgb(0.42, 0.62, 1), rgb(0.22, 0.4, 0.85)),
-            (rgb(1, 0.7, 0.3), rgb(0.88, 0.48, 0.1)),
+        let pals: [(top: NSColor, bottom: NSColor, edge: NSColor)] = [
+            (rgb(0.40, 0.52, 0.27), rgb(0.28, 0.40, 0.20), rgb(0.17, 0.29, 0.12)),
+            (rgb(0.31, 0.48, 0.46), rgb(0.23, 0.37, 0.35), rgb(0.13, 0.25, 0.24)),
+            (rgb(0.62, 0.40, 0.24), rgb(0.53, 0.30, 0.18), rgb(0.38, 0.22, 0.13)),
         ]
         let ps = NSMutableParagraphStyle()
         ps.alignment = .center
@@ -511,19 +533,15 @@ extension PastureView {
             choiceButtonRects.append(r)
             let hover = g.hoverPoint.map { r.contains($0) } ?? false
             let pal = pals[i % pals.count]
-            let face = inkButton(r, top: pal.0, bottom: pal.1, edge: pal.1, hover: hover, seed: i * 13 + 1, radius: 10)
+            let face = inkButton(r, top: pal.top, bottom: pal.bottom, edge: pal.edge, hover: hover, seed: i * 13 + 1, radius: 8)
             let t1: [NSAttributedString.Key: Any] = [.font: handFont(12.5),
-                                                     .foregroundColor: NSColor.white, .paragraphStyle: ps]
+                                                     .foregroundColor: PastureUI.cream, .paragraphStyle: ps]
             let t2: [NSAttributedString.Key: Any] = [.font: gameFont(9.5, .semibold),
-                                                     .foregroundColor: NSColor(white: 1, alpha: 0.9), .paragraphStyle: ps]
+                                                     .foregroundColor: PastureUI.cream.withAlphaComponent(0.88), .paragraphStyle: ps]
             let titleR = NSRect(x: face.minX + 4, y: face.minY + 16, width: face.width - 8, height: 18)
-            var t1o = t1
-            t1o[.strokeColor] = pal.1.shadow(withLevel: 0.45) ?? inkBrown
-            t1o[.strokeWidth] = 16
-            t1o[.foregroundColor] = nil
-            (o.title as NSString).draw(in: titleR, withAttributes: t1o)
-            (o.title as NSString).draw(in: titleR, withAttributes: t1)
-            (o.detail as NSString).draw(in: NSRect(x: face.minX + 4, y: face.minY + 2, width: face.width - 8, height: 14), withAttributes: t2)
+            gameAttributedText(o.title, attributes: t1).draw(in: titleR)
+            gameAttributedText(o.detail, attributes: t2)
+                .draw(in: NSRect(x: face.minX + 4, y: face.minY + 2, width: face.width - 8, height: 14))
         }
     }
 
@@ -578,27 +596,24 @@ extension WealthView {
         tabRects = []
         let h: CGFloat = 26, gap: CGFloat = 6
         let w = min(94, (bounds.width - 40 - gap * CGFloat(names.count - 1)) / CGFloat(names.count))
-        var x = c.x - (w * CGFloat(names.count) + gap * CGFloat(names.count - 1)) / 2
+        let width = w * CGFloat(names.count) + gap * CGFloat(names.count - 1)
+        var x = c.x - width / 2
+        let rail = NSRect(x: x - 5, y: c.y - h / 2 - 5, width: width + 10, height: h + 10)
+        PastureUI.woodShadow.withAlphaComponent(0.58).setFill()
+        NSBezierPath(roundedRect: rail, xRadius: 10, yRadius: 10).fill()
+        let alerts = g.alertTabs()
         for (i, name) in names.enumerated() {
             let r = NSRect(x: x, y: c.y - h / 2, width: w, height: h)
             tabRects.append(r)
-            let p = wobblyPath(r, radius: h / 2, amp: 0.5, seed: i * 11 + 2)
-            if i == tab {
-                NSGradient(colors: [rgb(1, 0.9, 0.45), rgb(0.95, 0.62, 0.15)])?.draw(in: p, angle: -90)
-                inkStroke(p, rgb(0.08, 0.05, 0.02), 1.6)
-                let (fn, ff, _) = hudFit(name, w - 8, size: 12) { gameFont($0, .heavy) }
-                drawText(fn, center: NSPoint(x: r.midX, y: r.midY), size: ff.pointSize / langFontScale, color: rgb(0.3, 0.16, 0.02), weight: .heavy)
-            } else {
-                rgb(0.36, 0.23, 0.11, 0.92).setFill()
-                p.fill()
-                inkStroke(p, rgb(0.08, 0.05, 0.02), 1.4)
-                let (fn, ff, _) = hudFit(name, w - 8, size: 12) { gameFont($0, .bold) }
-                drawText(fn, center: NSPoint(x: r.midX, y: r.midY), size: ff.pointSize / langFontScale, color: .white, weight: .bold)
-            }
+            overlayTab(name, in: r, selected: i == tab, onPaper: false, size: 11.5)
             if (i == 1 && (g.s.coins < 0 || g.billWarned)) || (i == 2 && Date() < g.priceFlashUntil)
-                || (i == 4 && g.principalDueNow > 0) || (i == 5 && g.s.disasterWarned) || (i == 6 && g.s.happy < 30) || (i == 7 && g.s.fastTrack && g.s.dreamDone.isEmpty) || (i == 9 && g.aiControl) {
-                NSColor.systemRed.setFill()
-                NSBezierPath(ovalIn: NSRect(x: r.maxX - 10, y: r.maxY - 8, width: 9, height: 9)).fill()
+                || (i == 4 && g.principalDueNow > 0) || (i == 5 && g.s.disasterWarned) || (i == 6 && g.s.happy < 30) || (i == 7 && g.s.fastTrack && g.s.dreamDone.isEmpty) || (i == 9 && g.aiControl) || alerts.contains(i) {
+                let dot = NSBezierPath(ovalIn: NSRect(x: r.maxX - 8, y: r.maxY - 5, width: 6, height: 6))
+                rgb(0.84, 0.36, 0.25).setFill()
+                dot.fill()
+                PastureUI.cream.setStroke()
+                dot.lineWidth = 0.75
+                dot.stroke()
             }
             x += w + gap
         }
@@ -681,22 +696,14 @@ extension WealthView {
     func para(_ text: String, _ r: NSRect, _ size: CGFloat, _ color: NSColor, weight: NSFont.Weight = .medium) {
         let ps = NSMutableParagraphStyle()
         ps.lineSpacing = 2
-        (text as NSString).draw(in: r, withAttributes: [
+        gameAttributedText(text, attributes: [
             .font: gameFont(size, weight), .foregroundColor: color, .paragraphStyle: ps,
-        ])
+        ]).draw(in: r)
     }
 
     /// 文字太长时截断成「…」
     func fitText(_ s: String, _ font: NSFont, _ maxW: CGFloat) -> String {
-        let a: [NSAttributedString.Key: Any] = [.font: font]
-        if (s as NSString).size(withAttributes: a).width <= maxW { return s }
-        var c = Array(s)
-        while c.count > 1 {
-            c.removeLast()
-            let t = String(c).trimmingCharacters(in: .whitespaces) + "…"
-            if (t as NSString).size(withAttributes: a).width <= maxW { return t }
-        }
-        return "…"
+        fitLine(s, font, maxW)
     }
 
     func drawYearFlow(_ g: Game, _ r: NSRect) {
@@ -706,33 +713,33 @@ extension WealthView {
             g.billWarned ? rgb(1, 0.65, 0.3) : NSColor(white: 1, alpha: 0.65), weight: .semibold, right: true)
         let green = rgb(0.55, 0.95, 0.45), red = rgb(1, 0.55, 0.45)
 
-        // 明细：(名称, 金额文字, 金额)。存档里的分类是中文，显示时翻译
-        var inc: [(String, String, Int)] = []
+        // 明细：(名称, 金额文字, 金额, 每小时多少)。存档里的分类是中文，显示时翻译
+        var inc: [(String, String, Int, String)] = []
         var shown = Set<String>()
         for c in Cat.incomeOrder {
             let raw = lzRaw(c)
             shown.insert(raw)
             let v = g.s.income[raw] ?? 0
-            if v > 0 || c == Cat.wool || c == Cat.sell { inc.append((c, "+" + fmt(v), v)) }
+            if v > 0 || c == Cat.wool || c == Cat.sell { inc.append((c, "+" + fmt(v), v, "")) }
         }
         for (k, v) in g.s.income.sorted(by: { $0.key < $1.key }) where !shown.contains(k) && v > 0 {
-            inc.append((lzX(k), "+" + fmt(v), v))
+            inc.append((lzX(k), "+" + fmt(v), v, ""))
         }
         let spent = Int(g.billSoFar.rounded()) + g.paidSoFar
-        var outs: [(String, String, Int)] = []
+        var outs: [(String, String, Int, String)] = []
         var billed = Set<String>()
         for (k, rate) in g.expenseRates {
             let raw = lzRaw(k)
             billed.insert(raw)
             let v = Int((g.s.bill[raw] ?? 0).rounded())
-            if rate > 0 || v > 0 { outs.append((lz("{0}  {1}/时", k, rateStr(rate)), "-" + fmt(v), v)) }
+            if rate > 0 || v > 0 { outs.append((k, "-" + fmt(v), v, rate > 0 ? lz("{0}/时", rateStr(rate)) : "")) }
         }
         for (k, v) in g.s.bill.sorted(by: { $0.key < $1.key }) where !billed.contains(k) && v >= 0.5 {
-            outs.append((lzX(k), "-" + fmt(Int(v.rounded())), Int(v.rounded())))
+            outs.append((lzX(k), "-" + fmt(Int(v.rounded())), Int(v.rounded()), ""))
         }
         for k in g.s.paid.keys.sorted() {
             let v = g.s.paid[k] ?? 0
-            if v > 0 { outs.append((lzX(k), "-" + fmt(v), v)) }
+            if v > 0 { outs.append((lzX(k), "-" + fmt(v), v, "")) }
         }
         // 金额为 0 的支出不占地方
         outs = outs.filter { $0.2 != 0 }
@@ -762,15 +769,27 @@ extension WealthView {
             NSRect(x: left, y: y - 3, width: fullW, height: 1).fill()
             y -= rowH
         }
-        func details(_ items: [(String, String, Int)], _ col: NSColor) {
+        func details(_ items: [(String, String, Int, String)], _ col: NSColor) {
             for (k, it) in items.enumerated() {
                 let c = k % cols
                 let x = left + CGFloat(c) * (cw + colGap)
                 let indent: CGFloat = cols == 1 ? 18 : 6
                 let mf = gameMono(dsz, .semibold)
                 let aw = (it.1 as NSString).size(withAttributes: [.font: mf]).width
-                let label = fitText(it.0.trimmingCharacters(in: .whitespaces), gameFont(dsz, .medium), cw - indent - aw - 10)
+                let room = cw - indent - aw - 10
+                let lf = gameFont(dsz, .medium)
+                let name = it.0.trimmingCharacters(in: .whitespaces)
+                let label = fitText(name, lf, room)
                 txt(label, x + indent, y, dsz, dim, weight: .medium)
+                // 「每小时多少」用小一号的浅色字跟在名字后面；位置不够就不显示（鼠标不用停，年底账单里有）
+                if !it.3.isEmpty && label == name {
+                    let nw = GameIcons.textSize(label, with: [.font: lf]).width
+                    let rf = gameMono(dsz - 1.5, .medium)
+                    let rw = GameIcons.textSize(it.3, with: [.font: rf]).width
+                    if nw + 6 + rw <= room {
+                        txt(it.3, x + indent + nw + 6, y + 0.5, dsz - 1.5, NSColor(white: 1, alpha: 0.42), weight: .medium, mono: true)
+                    }
+                }
                 txt(it.1, x + cw, y, dsz, col.withAlphaComponent(0.85), weight: .semibold, right: true, mono: true)
                 if c == cols - 1 || k == items.count - 1 { y -= rowH }
             }

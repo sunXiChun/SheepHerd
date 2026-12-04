@@ -202,12 +202,12 @@ extension Game {
                                      insight: lz("急用钱时借的钱，最贵。"),
                                      apply: { [weak self] in _ = self?.borrow(1, sAmt, quiet: true) }))
         }
-        opts.append(ChoiceOption(title: lzk("🔨 不借了"), detail: lz("到时候按 7 折贱卖"), result: lz("🔨 你决定不借钱，到时候卖羊抵账"),
+        opts.append(ChoiceOption(title: lzk("🔨 不借了"), detail: lz("到时会被逼借高利贷，借不到才贱卖"), result: lz("🔨 你决定先不借钱，到时候再说"),
                                  insight: lz("宁可贱卖，也不背债：这也是一种底线。"),
                                  apply: { [weak self] in self?.diary(lz("账单不够付，决定不借钱")) }))
         let due = principalDueNow
         let body = lz("离年终结算不到 10 分钟，预计要付 {0}💰", fmt(Int(projectedBill.rounded()))) + (due > 0 ? lz("（含到期本金 {0}）", fmt(due)) : "")
-            + lz("，你只有 {0}💰，还差 {1}💰。\n不够的话，羊按市价 7 折贱卖，再不够就卖股票、产业；全卖光还不够，就破产。\n", fmt(s.coins), fmt(need))
+            + lz("，你只有 {0}💰，还差 {1}💰。\n不够的话，会先被逼找老马借高利贷（年息 30%）；借不到，羊按市价 7 折贱卖，再不够就卖股票、产业；全卖光还不够，就破产。\n", fmt(s.coins), fmt(need))
             + lz("也可以先借一笔：今天的窟窿补上了，明年要多付利息。")
         let c = Choice(icon: "🆘", title: lzk("账单快到期，钱不够了"), body: body, options: opts)
         choiceQueue.insert((Date(), c), at: 0)
@@ -323,10 +323,12 @@ extension WealthView {
                 weight: .bold, right: true)
         }
         guard !g.s.loans.isEmpty else {
-            drawEmoji("🕊", at: NSPoint(x: r.midX, y: r.midY + 10), size: 30, flip: false)
-            drawText(lz("无债一身轻"), center: NSPoint(x: r.midX, y: r.midY - 20), size: 14, color: .white)
-            drawText(lz("借钱能让你更快买下产业，也能让你一夜回到草棚"), center: NSPoint(x: r.midX, y: r.midY - 42), size: 10.5,
-                     color: dim, weight: .semibold)
+            let seal = NSRect(x: r.midX - 18, y: r.midY - 5, width: 36, height: 36)
+            iconButton("🕊", in: seal, accent: PastureUI.sage)
+            drawText(lz("无债一身轻"), center: NSPoint(x: r.midX, y: r.midY - 20), size: 14, color: PastureUI.cream)
+            let font = gameFont(10.5, .semibold)
+            let note = fitLine(lz("借钱能让你更快买下产业，也能让你一夜回到草棚"), font, r.width - 28)
+            inkText(note, center: NSPoint(x: r.midX, y: r.midY - 41), font: font, color: dim, outline: nil)
             return
         }
         let rowH = min(44, (r.height - 44) / CGFloat(max(4, g.s.loans.count)))
@@ -338,15 +340,19 @@ extension WealthView {
             let rp = NSBezierPath(roundedRect: row, xRadius: 8, yRadius: 8)
             (urgent ? rgb(0.6, 0.12, 0.1, 0.45) : NSColor(white: 1, alpha: l.kind == 1 ? 0.07 : 0.05)).setFill()
             rp.fill()
-            let ty = row.midY - 7
-            txt(Bank.names[l.kind], row.minX + 8, ty + 8, 11, l.kind == 1 ? red : .white, weight: .heavy)
-            txt(lz("{0}💰 · 年息 {1}% · 利息 {2}/时", fmt(l.principal), Market.pct(l.rate), rateStr(Double(l.principal) * l.rate)), row.minX + 8, ty - 7,
-                10, dim, weight: .semibold)
-            let dueText = urgent ? lz("⚠️ 今年到期") : lz("{0} 岁到期（还剩 {1} 年）", g.age + left, left)
-            txt(dueText, row.minX + row.width * 0.47, ty, 10.5, urgent ? rgb(1, 0.7, 0.4) : dim, weight: .bold)
             let bw: CGFloat = 70
             let payAll = NSRect(x: row.maxX - 6 - bw, y: row.midY - 12, width: bw, height: 24)
             let pay100 = NSRect(x: payAll.minX - 6 - 54, y: row.midY - 12, width: 54, height: 24)
+            let tx = row.minX + 8
+            let textWidth = pay100.minX - tx - 8
+            let name = Bank.names[l.kind]
+            let dueText = urgent ? lz("⚠️ 今年到期") : lz("{0} 岁到期（还剩 {1} 年）", g.age + left, left)
+            let nameW = hudText(name, x: tx, y: row.midY + 1, maxW: textWidth * 0.47, size: 11,
+                                color: l.kind == 1 ? red : PastureUI.cream) { gameFont($0, .heavy) }
+            hudText(dueText, x: tx + nameW + 8, y: row.midY + 1, maxW: textWidth - nameW - 8, size: 10.5,
+                    color: urgent ? rgb(1, 0.7, 0.4) : dim) { gameFont($0, .bold) }
+            hudText(lz("{0}💰 · 年息 {1}% · 利息 {2}/时", fmt(l.principal), Market.pct(l.rate), rateStr(Double(l.principal) * l.rate)),
+                    x: tx, y: row.midY - 14, maxW: textWidth, size: 10, color: dim) { gameFont($0, .semibold) }
             let canAll = g.s.coins >= l.principal
             bizButton(payAll, lz("还清"), enabled: canAll, style: 0)
             if canAll { bankHits.append((payAll, "repay:\(i):-1")) }

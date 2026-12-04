@@ -495,7 +495,7 @@ extension PastureView {
         let h = g.s.priceHistory
         let idx = g.s.priceIndex
         let prev = h.count >= 2 ? h[h.count - 2] : idx
-        let col = idx >= 1 ? rgb(0.6, 1, 0.5) : rgb(1, 0.55, 0.45)
+        let col = idx >= 1 ? rgb(0.76, 0.90, 0.56) : rgb(1, 0.64, 0.55)
         if Date() < g.priceFlashUntil {
             col.withAlphaComponent(0.5 + 0.4 * sin(t * 6)).setStroke()
             let bp = NSBezierPath(roundedRect: r, xRadius: 10, yRadius: 10)
@@ -510,7 +510,7 @@ extension PastureView {
         let pw = hudText("\(Market.pct(idx))%" + arrow, x: left + 18, y: r.maxY - 23, maxW: r.width * 0.55, size: 14, color: col) { gameMono($0, .heavy) }
         let clock = lz("⏱{0}分", g.priceMinutesLeft) + (g.s.lockLeft > 0 ? " ✍️" : "")
         hudText(clock, x: right, y: r.maxY - 17, maxW: right - (left + 18 + pw + 6), size: 9.5,
-                color: NSColor(white: 1, alpha: 0.75), right: true) { gameMono($0, .semibold) }
+                color: PastureUI.cream.withAlphaComponent(0.85), right: true) { gameMono($0, .semibold) }
 
         // 第二行：迷你走势（左）· 📰/🕵 预测（右），图标和文字分开画
         let (c, ins) = g.bestCall
@@ -527,15 +527,26 @@ extension PastureView {
                         y: sp.minY + sp.height * CGFloat((pts[i] - lo) / (hi - lo)))
             }
             let baseY = sp.minY + sp.height * CGFloat((1 - lo) / (hi - lo))
-            NSColor(white: 1, alpha: 0.18).setFill()
+            PastureUI.cream.withAlphaComponent(0.20).setFill()
             NSRect(x: sp.minX, y: baseY, width: sp.width, height: 0.8).fill()
             let path = NSBezierPath()
             path.move(to: p(0))
             for i in 1..<pts.count { path.line(to: p(i)) }
+            if let area = path.copy() as? NSBezierPath {
+                area.line(to: NSPoint(x: sp.maxX, y: sp.minY))
+                area.line(to: NSPoint(x: sp.minX, y: sp.minY))
+                area.close()
+                col.withAlphaComponent(0.17).setFill()
+                area.fill()
+            }
             col.setStroke()
             path.lineWidth = 1.3
             path.lineJoinStyle = .round
+            path.lineCapStyle = .round
             path.stroke()
+            let end = p(pts.count - 1)
+            col.setFill()
+            NSBezierPath(ovalIn: NSRect(x: end.x - 1.5, y: end.y - 1.5, width: 3, height: 3)).fill()
         }
     }
 }

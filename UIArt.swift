@@ -1,8 +1,20 @@
-// 放羊 · 界面手绘化：木牌面板 · 羊皮纸卡片 · 墨线按钮 · 手绘金币 · 圆润字体
-// 和羊、狼同一套画法：微微抖动的手绘轮廓 + 深棕墨线 + 平涂。静态的面板、纸张缓存成位图，不影响帧率
+// 牧场手绘界面：胡桃木、麦色纸张和搪瓷按钮。
 import Cocoa
 
-let inkBrown = rgb(0.24, 0.14, 0.06)
+enum PastureUI {
+    static let ink = rgb(0.24, 0.16, 0.105)
+    static let mutedInk = rgb(0.42, 0.32, 0.22)
+    static let paper = rgb(1, 0.973, 0.895)
+    static let paperShadow = rgb(0.947, 0.885, 0.742)
+    static let wood = rgb(0.37, 0.256, 0.174)
+    static let woodShadow = rgb(0.252, 0.176, 0.129)
+    static let cream = rgb(1, 0.956, 0.838)
+    static let honey = rgb(1, 0.80, 0.42)
+    static let sage = rgb(0.65, 0.77, 0.47)
+    static let fieldShadow = rgb(0.14, 0.23, 0.13)
+}
+
+let inkBrown = PastureUI.ink
 
 // MARK: - 字体：数字和英文用圆体；标题有手写体就用手写体
 enum UIFonts {
@@ -44,16 +56,22 @@ func handFont(_ sizeIn: CGFloat) -> NSFont {
 
 // MARK: - 手绘轮廓
 enum UIArt {
-    static var cache: [String: NSImage] = [:]
+    private static let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.totalCostLimit = 32 * 1024 * 1024
+        cache.countLimit = 240
+        return cache
+    }()
 
     static func cached(_ key: String, _ size: NSSize, _ body: () -> Void) -> NSImage {
-        if let im = cache[key] { return im }
-        if cache.count > 300 { cache.removeAll() }
+        let key = key as NSString
+        if let im = cache.object(forKey: key) { return im }
         let im = rasterize(size) {
             body()
             return true
         }
-        cache[key] = im
+        let rep = im.representations.first
+        cache.setObject(im, forKey: key, cost: (rep?.pixelsWide ?? 0) * (rep?.pixelsHigh ?? 0) * 4)
         return im
     }
 
@@ -109,245 +127,178 @@ func wobblyPath(_ r: NSRect, radius rIn: CGFloat, amp: CGFloat = 0.8, seed: Int 
     return path
 }
 
-/// 墨线描边：一道实线，再错开半像素描一道淡的，像铅笔重描
+/// 保留手绘轮廓的轻微起伏，边缘只描一次。
 func inkStroke(_ p: NSBezierPath, _ col: NSColor = inkBrown, _ w: CGFloat = 2) {
     col.setStroke()
     p.lineWidth = w
     p.lineJoinStyle = .round
     p.stroke()
-    if let q = p.copy() as? NSBezierPath {
-        q.transform(using: AffineTransform(translationByX: 0.8, byY: -0.6))
-        col.withAlphaComponent(col.alphaComponent * 0.35).setStroke()
-        q.lineWidth = max(0.8, w * 0.45)
-        q.stroke()
-    }
 }
 
 func seedOf(_ r: NSRect) -> Int { Int(r.width.rounded()) * 31 + Int(r.height.rounded()) * 7 }
 
-/// 卡通字：先描一圈深色边，再填色
-func inkText(_ s: String, center c: NSPoint, font: NSFont, color: NSColor, outline: NSColor? = inkBrown) {
-    let str = s as NSString
-    let fill: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
-    let sz = str.size(withAttributes: fill)
-    let p = NSPoint(x: c.x - sz.width / 2, y: c.y - sz.height / 2)
-    if let o = outline {
-        str.draw(at: p, withAttributes: [.font: font, .strokeColor: o, .strokeWidth: 16])
-    }
-    str.draw(at: p, withAttributes: fill)
+func gameAttributedText(_ text: String, attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
+    gameAttributedText(NSAttributedString(string: text, attributes: attributes))
 }
 
-// MARK: - 木牌面板（牧场上的金币、季节、现金流、羊价面板；财富窗口的卡片用深色木板）
+/// 保留段落原有的字体、行距和换行方式，并在文字基线上嵌入牧场图标。
+func gameAttributedText(_ text: NSAttributedString) -> NSAttributedString {
+    let string = text.string
+    guard string.unicodeScalars.contains(where: { $0.value >= 0x2100 && $0.properties.isEmoji }) else { return text }
+    var index = 0
+    var replacements: [(NSRange, NSImage, CGFloat)] = []
+    for character in string {
+        let token = String(character)
+        let range = NSRange(location: index, length: token.utf16.count)
+        index += range.length
+        guard GameIcons.hasVector(token),
+              let font = text.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont,
+              let image = GameIcons.image(token, size: font.pointSize * 1.04) else { continue }
+        replacements.append((range, image, font.capHeight))
+    }
+    guard !replacements.isEmpty else { return text }
+    let result = NSMutableAttributedString(attributedString: text)
+    for (range, image, capHeight) in replacements.reversed() {
+        let attachment = NSTextAttachment()
+        let cell = NSTextAttachmentCell(imageCell: image)
+        attachment.attachmentCell = cell
+        // AppKit 的 attachment cell 以文字基线为下沿。
+        let run = NSMutableAttributedString(attachment: attachment)
+        var attributes = text.attributes(at: range.location, effectiveRange: nil)
+        attributes[.baselineOffset] = (capHeight - image.size.height) / 2
+        run.addAttributes(attributes, range: NSRange(location: 0, length: run.length))
+        result.replaceCharacters(in: range, with: run)
+    }
+    return result
+}
+
+func inkText(_ s: String, center c: NSPoint, font: NSFont, color: NSColor, outline: NSColor? = inkBrown) {
+    let fill: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+    let sz = GameIcons.textSize(s, with: fill)
+    let p = NSPoint(x: c.x - sz.width / 2, y: c.y - sz.height / 2)
+    if let outline {
+        GameIcons.drawText(s, at: p, with: [.font: font, .strokeColor: outline, .strokeWidth: 13], drawIcons: false)
+    }
+    GameIcons.drawText(s, at: p, with: fill)
+}
+
+private func insetRim(_ r: NSRect, radius: CGFloat, color: NSColor) {
+    guard r.width > 6, r.height > 6 else { return }
+    let rim = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
+    inkStroke(rim, color, 0.75)
+}
+
 func woodPanel(_ r: NSRect, radius: CGFloat = 10, dark: Bool = false, stitch: Bool = false, nails: Bool = true) {
     let w = max(4, r.width.rounded()), h = max(4, r.height.rounded())
-    let pad: CGFloat = 3
-    let key = "wood\(dark ? 1 : 0)\(stitch ? 1 : 0)\(nails ? 1 : 0)|\(Int(w))x\(Int(h))|\(Int(radius))"
-    let im = UIArt.cached(key, NSSize(width: w + pad * 2, height: h + pad * 2)) {
-        let rr = NSRect(x: pad, y: pad, width: w, height: h)
+    let pad: CGFloat = 4
+    let key = "wood\(dark)\(stitch)\(nails)|\(Int(w))x\(Int(h))|\(radius)"
+    let image = UIArt.cached(key, NSSize(width: w + pad * 2, height: h + pad * 2)) {
+        let face = NSRect(x: pad, y: pad, width: w, height: h)
         let seed = Int(w) * 31 + Int(h)
-        let p = wobblyPath(rr, radius: radius, amp: 0.8, seed: seed)
-        let c1 = dark ? rgb(0.33, 0.21, 0.10, 0.96) : rgb(0.53, 0.35, 0.18, 0.95)
-        let c2 = dark ? rgb(0.23, 0.14, 0.06, 0.96) : rgb(0.38, 0.23, 0.11, 0.95)
-        NSGradient(colors: [c1, c2])?.draw(in: p, angle: -90)
+        let outline = wobblyPath(face, radius: radius, amp: 0.36, seed: seed)
+        PastureUI.fieldShadow.withAlphaComponent(0.24).setFill()
+        wobblyPath(face.offsetBy(dx: 0, dy: -2), radius: radius, amp: 0.36, seed: seed).fill()
+        let top = dark ? rgb(0.289, 0.214, 0.163) : PastureUI.wood
+        let bottom = dark ? rgb(0.218, 0.159, 0.123) : PastureUI.woodShadow
+        NSGradient(colors: [top, bottom])?.draw(in: outline, angle: -90)
+
         NSGraphicsContext.saveGraphicsState()
-        p.addClip()
-        let plankH: CGFloat = dark ? 46 : 22
-        let planks = max(1, Int(rr.height / plankH))
-        if planks > 1 {
-            for k in 1..<planks {
-                let y = rr.minY + rr.height * CGFloat(k) / CGFloat(planks)
-                NSColor(white: 0, alpha: dark ? 0.16 : 0.35).setFill()
-                NSRect(x: rr.minX, y: y, width: rr.width, height: 1.2).fill(using: .sourceOver)
-                NSColor(white: 1, alpha: 0.07).setFill()
-                NSRect(x: rr.minX, y: y - 1, width: rr.width, height: 0.8).fill(using: .sourceOver)
-            }
+        outline.addClip()
+        let grain = NSBezierPath()
+        for i in 0..<max(1, Int(h / 19)) {
+            let y = face.minY + 11 + CGFloat(i) * 19
+            let x = face.minX + 8 + 10 * (1 + UIArt.noise(i, seed))
+            let end = face.maxX - 6 - 6 * (1 + UIArt.noise(i + 19, seed))
+            grain.move(to: NSPoint(x: x, y: y))
+            grain.curve(to: NSPoint(x: end, y: y + 1),
+                        controlPoint1: NSPoint(x: x + (end - x) * 0.28, y: y + 2),
+                        controlPoint2: NSPoint(x: end - (end - x) * 0.22, y: y - 2))
         }
-        // 木纹
-        let lines = Int(rr.height / 6.5)
-        for k in 0..<lines {
-            let y0 = rr.minY + (CGFloat(k) + 0.5) * 6.5
-            let g = NSBezierPath()
-            var x = rr.minX
-            g.move(to: NSPoint(x: x, y: y0))
-            while x < rr.maxX {
-                x += 8
-                g.line(to: NSPoint(x: x, y: y0 + 0.9 * sin(x * 0.045 + CGFloat(k) * 1.3) + 0.5 * UIArt.noise(Int(x) + k * 7, seed)))
-            }
-            g.lineWidth = 0.7
-            (k % 3 == 0 ? NSColor(white: 1, alpha: dark ? 0.03 : 0.05) : NSColor(white: 0, alpha: dark ? 0.06 : 0.09)).setStroke()
-            g.stroke()
-        }
-        // 木节
-        if rr.width > 70 && !dark {
-            let kc = NSPoint(x: rr.minX + rr.width * 0.74, y: rr.midY + 2)
-            for (i, s) in [CGFloat(5), 3.2, 1.6].enumerated() {
-                let o = NSBezierPath(ovalIn: NSRect(x: kc.x - s * 1.6, y: kc.y - s * 0.7, width: s * 3.2, height: s * 1.4))
-                NSColor(white: 0, alpha: 0.12 + 0.05 * CGFloat(i)).setStroke()
-                o.lineWidth = 0.8
-                o.stroke()
-            }
-        }
-        // 顶边高光
-        let hl = NSBezierPath()
-        hl.move(to: NSPoint(x: rr.minX + radius, y: rr.maxY - 2.2))
-        hl.line(to: NSPoint(x: rr.maxX - radius, y: rr.maxY - 2.2))
-        hl.lineWidth = 1.2
-        NSColor(white: 1, alpha: 0.16).setStroke()
-        hl.stroke()
-        if stitch {
-            let sp = wobblyPath(rr.insetBy(dx: 5, dy: 5), radius: max(2, radius - 4), amp: 0.4, seed: seed + 3)
-            let dash: [CGFloat] = [5, 4]
-            sp.setLineDash(dash, count: 2, phase: 0)
-            sp.lineWidth = 1
-            gold.withAlphaComponent(0.32).setStroke()
-            sp.stroke()
-        }
+        grain.lineCapStyle = .round
+        inkStroke(grain, PastureUI.honey.withAlphaComponent(dark ? 0.04 : 0.08), 0.65)
         NSGraphicsContext.restoreGraphicsState()
-        inkStroke(p, dark ? rgb(0.08, 0.05, 0.02) : inkBrown, 2)
-        if nails && rr.width > 50 && rr.height > 30 {
-            for nx in [rr.minX + 5, rr.maxX - 5] {
-                let n = NSRect(x: nx - 1.8, y: rr.maxY - 6.8, width: 3.6, height: 3.6)
-                rgb(0.18, 0.14, 0.12).setFill()
-                NSBezierPath(ovalIn: n).fill()
-                NSColor(white: 1, alpha: 0.45).setFill()
-                NSBezierPath(ovalIn: NSRect(x: n.minX + 0.6, y: n.midY + 0.2, width: 1.2, height: 1.2)).fill()
+
+        insetRim(face.insetBy(dx: 2.3, dy: 2.3), radius: max(2, radius - 2),
+                 color: PastureUI.honey.withAlphaComponent(stitch ? 0.27 : 0.32))
+        inkStroke(outline, rgb(0.18, 0.125, 0.092), 1.45)
+        if nails && w > 50 && h > 30 {
+            PastureUI.honey.withAlphaComponent(0.43).setFill()
+            for x in [face.minX + 6, face.maxX - 6] {
+                NSBezierPath(ovalIn: NSRect(x: x - 0.9, y: face.maxY - 6.8, width: 1.8, height: 1.8)).fill()
             }
         }
     }
-    im.draw(in: NSRect(x: r.minX - pad, y: r.minY - pad, width: im.size.width, height: im.size.height),
-            from: .zero, operation: .sourceOver, fraction: 1)
+    image.draw(in: NSRect(x: r.minX - pad, y: r.minY - pad, width: r.width + pad * 2, height: r.height + pad * 2),
+               from: .zero, operation: .sourceOver, fraction: 1)
 }
 
-// MARK: - 羊皮纸（提示条、横幅、引导、规则、抉择卡）
 func parchment(_ r: NSRect, radius: CGFloat = 12, purple: Bool = false, alpha: CGFloat = 1) {
     let w = max(4, r.width.rounded()), h = max(4, r.height.rounded())
-    let pad: CGFloat = 3
-    let key = "paper\(purple ? 1 : 0)|\(Int(w))x\(Int(h))|\(Int(radius))"
-    let im = UIArt.cached(key, NSSize(width: w + pad * 2, height: h + pad * 2)) {
-        let rr = NSRect(x: pad, y: pad, width: w, height: h)
+    let pad: CGFloat = 4
+    let key = "paper\(purple)|\(Int(w))x\(Int(h))|\(radius)"
+    let image = UIArt.cached(key, NSSize(width: w + pad * 2, height: h + pad * 2)) {
+        let face = NSRect(x: pad, y: pad, width: w, height: h)
         let seed = Int(w) * 17 + Int(h) * 3
-        let p = wobblyPath(rr, radius: radius, amp: h > 40 ? 1.1 : 0.7, seed: seed)
-        let top = purple ? rgb(1, 0.98, 0.95) : rgb(1, 0.98, 0.9)
-        let bottom = purple ? rgb(0.95, 0.91, 0.97) : rgb(0.97, 0.91, 0.76)
-        NSGradient(colors: [top, bottom])?.draw(in: p, angle: -90)
-        NSGraphicsContext.saveGraphicsState()
-        p.addClip()
-        // 发黄的边
-        let burn = purple ? rgb(0.6, 0.45, 0.75, 0.22) : rgb(0.78, 0.58, 0.3, 0.28)
-        burn.setStroke()
-        p.lineWidth = min(14, h * 0.35)
-        p.stroke()
-        // 纸上的小斑点
-        let dots = Int(w * h / 900)
-        for i in 0..<dots {
-            let x = rr.minX + rr.width * abs(UIArt.noise(i * 3, seed)) * 0.98
-            let y = rr.minY + rr.height * abs(UIArt.noise(i * 5 + 1, seed + 11)) * 0.98
-            rgb(0.6, 0.45, 0.25, 0.08).setFill()
-            NSBezierPath(ovalIn: NSRect(x: x, y: y, width: 1.6, height: 1.6)).fill()
-        }
-        NSGraphicsContext.restoreGraphicsState()
-        inkStroke(p, purple ? rgb(0.33, 0.18, 0.5) : inkBrown, h > 40 ? 2.2 : 1.5)
+        let outline = wobblyPath(face, radius: radius, amp: h > 40 ? 0.55 : 0.36, seed: seed)
+        let edge = purple ? rgb(0.38, 0.25, 0.43) : PastureUI.ink
+        edge.withAlphaComponent(0.19).setFill()
+        wobblyPath(face.offsetBy(dx: 0, dy: -2), radius: radius, amp: 0.45, seed: seed).fill()
+        let paper = purple ? rgb(0.982, 0.953, 0.968) : PastureUI.paper
+        let paperShadow = purple ? rgb(0.89, 0.829, 0.90) : PastureUI.paperShadow
+        NSGradient(colors: [paper, paperShadow])?.draw(in: outline, angle: -90)
+        let inset: CGFloat = h > 44 ? 5 : 2
+        insetRim(face.insetBy(dx: inset, dy: inset), radius: max(2, radius - inset),
+                 color: edge.withAlphaComponent(h > 44 ? 0.22 : 0.14))
+        inkStroke(outline, edge, h > 44 ? 1.5 : 1.1)
     }
-    im.draw(in: NSRect(x: r.minX - pad, y: r.minY - pad, width: im.size.width, height: im.size.height),
-            from: .zero, operation: .sourceOver, fraction: alpha)
+    image.draw(in: NSRect(x: r.minX - pad, y: r.minY - pad, width: r.width + pad * 2, height: r.height + pad * 2),
+               from: .zero, operation: .sourceOver, fraction: alpha)
 }
 
-/// 卷轴两端的卷边（横幅用）
+/// 卷轴两端的细木轴。
 func scrollEnds(_ r: NSRect) {
-    for x in [r.minX - 6, r.maxX - 6] {
-        let rr = NSRect(x: x, y: r.minY - 3, width: 12, height: r.height + 6)
-        let p = wobblyPath(rr, radius: 6, amp: 0.4, seed: Int(x))
-        NSGradient(colors: [rgb(0.95, 0.85, 0.62), rgb(0.78, 0.62, 0.38), rgb(0.95, 0.85, 0.62)])?.draw(in: p, angle: 0)
-        inkStroke(p, inkBrown, 1.6)
-        let l = NSBezierPath()
-        l.move(to: NSPoint(x: rr.midX, y: rr.minY + 4))
-        l.line(to: NSPoint(x: rr.midX, y: rr.maxY - 4))
-        l.lineWidth = 0.8
-        rgb(0.55, 0.4, 0.2, 0.6).setStroke()
-        l.stroke()
+    for x in [r.minX - 3, r.maxX - 3] {
+        let rail = NSRect(x: x, y: r.minY + 4, width: 6, height: r.height - 8)
+        let path = NSBezierPath(roundedRect: rail, xRadius: 3, yRadius: 3)
+        NSGradient(colors: [PastureUI.cream, rgb(0.74, 0.55, 0.31)])?.draw(in: path, angle: 0)
+        inkStroke(path, PastureUI.ink, 1.0)
     }
 }
 
-// MARK: - 墨线按钮：硬阴影 + 平涂 + 一道手绘高光 + 斜线阴影
 @discardableResult
 func inkButton(_ r: NSRect, top: NSColor, bottom: NSColor, edge: NSColor, hover: Bool = false, pressed: Bool = false,
                seed: Int = 0, radius: CGFloat = 9) -> NSRect {
-    let depth: CGFloat = pressed ? 1 : 3
-    let face = NSRect(x: r.minX, y: r.minY + depth, width: r.width, height: max(8, r.height - 3))
-    let dark = edge.shadow(withLevel: 0.4) ?? inkBrown
-    let sp = wobblyPath(NSRect(x: r.minX + 1, y: r.minY, width: r.width, height: max(8, r.height - 3)),
-                        radius: radius, amp: 0.6, seed: seed + 5)
-    dark.withAlphaComponent(0.9).setFill()
-    sp.fill()
-    let fp = wobblyPath(face, radius: radius, amp: 0.6, seed: seed)
-    let t = hover ? (top.blended(withFraction: 0.22, of: .white) ?? top) : top
-    NSGradient(colors: [t, bottom])?.draw(in: fp, angle: -90)
-    NSGraphicsContext.saveGraphicsState()
-    fp.addClip()
-    let hatch = NSBezierPath()
-    let hh = face.height * 0.38
-    var x = face.minX - hh
-    while x < face.maxX {
-        hatch.move(to: NSPoint(x: x, y: face.minY))
-        hatch.line(to: NSPoint(x: x + hh, y: face.minY + hh))
-        x += 5
-    }
-    hatch.lineWidth = 0.9
-    NSColor(white: 0, alpha: 0.1).setStroke()
-    hatch.stroke()
-    let hl = NSBezierPath()
-    hl.move(to: NSPoint(x: face.minX + 7, y: face.maxY - 4.5))
-    hl.curve(to: NSPoint(x: face.minX + face.width * 0.42, y: face.maxY - 4),
-             controlPoint1: NSPoint(x: face.minX + face.width * 0.15, y: face.maxY - 2.8),
-             controlPoint2: NSPoint(x: face.minX + face.width * 0.3, y: face.maxY - 2.8))
-    hl.lineWidth = 2
-    hl.lineCapStyle = .round
-    NSColor(white: 1, alpha: 0.5).setStroke()
-    hl.stroke()
-    NSGraphicsContext.restoreGraphicsState()
-    inkStroke(fp, dark, 1.8)
+    let depth: CGFloat = pressed ? 0.5 : 2
+    let face = NSRect(x: r.minX, y: r.minY + depth, width: r.width, height: max(8, r.height - 2))
+    let outline = wobblyPath(face, radius: radius, amp: 0.27, seed: seed)
+    let shadow = edge.shadow(withLevel: 0.2) ?? edge
+    shadow.setFill()
+    wobblyPath(face.offsetBy(dx: 0, dy: -depth), radius: radius, amp: 0.27, seed: seed).fill()
+    let highlight = hover ? (top.blended(withFraction: 0.25, of: PastureUI.paper) ?? top) : top
+    NSGradient(colors: [highlight, bottom])?.draw(in: outline, angle: -90)
+    insetRim(face.insetBy(dx: 2, dy: 2), radius: max(2, radius - 2), color: PastureUI.paper.withAlphaComponent(hover ? 0.78 : 0.45))
+    inkStroke(outline, shadow, 1.35)
     return face
 }
 
-/// 小纸条（按钮上的价格、标签）
-func paperChip(_ r: NSRect, seed: Int = 0) {
-    let p = wobblyPath(r, radius: r.height / 2, amp: 0.4, seed: seed)
-    rgb(1, 0.97, 0.88).setFill()
-    p.fill()
-    inkStroke(p, inkBrown.withAlphaComponent(0.8), 1.1)
+func iconButton(_ icon: String, in r: NSRect, accent: NSColor, hover: Bool = false, active: Bool = false) {
+    let top = active ? accent : (PastureUI.paper.blended(withFraction: hover ? 0.40 : 0.19, of: accent) ?? PastureUI.paper)
+    let bottom = top.blended(withFraction: 0.29, of: accent) ?? accent
+    let face = inkButton(r, top: top, bottom: bottom, edge: PastureUI.ink, hover: hover, pressed: active,
+                         seed: 7, radius: r.height * 0.37)
+    let size = min(face.width, face.height) * 0.69
+    GameIcons.draw(icon, in: NSRect(x: face.midX - size / 2, y: face.midY - size / 2, width: size, height: size))
 }
 
-// MARK: - 手绘金币（金币面板和飞向面板的金币）
-func drawCoinArt(_ c: NSPoint, size s: CGFloat, alpha: CGFloat = 1) {
-    let q = max(6, (s * 2).rounded() / 2)
-    let im = UIArt.cached("coin|\(q)", NSSize(width: q + 4, height: q + 4)) {
-        let rad = q / 2
-        let cc = NSPoint(x: rad + 2, y: rad + 2)
-        let o = NSBezierPath(ovalIn: NSRect(x: cc.x - rad + 0.5, y: cc.y - rad + 0.5, width: rad * 2 - 1, height: rad * 2 - 1))
-        NSGradient(colors: [rgb(1, 0.92, 0.45), rgb(0.93, 0.62, 0.12)])?.draw(in: o, angle: -90)
-        let ring = NSBezierPath(ovalIn: NSRect(x: cc.x - rad * 0.68, y: cc.y - rad * 0.68, width: rad * 1.36, height: rad * 1.36))
-        ring.lineWidth = max(0.8, q * 0.06)
-        rgb(0.78, 0.46, 0.05).setStroke()
-        ring.stroke()
-        // 浮雕小羊（一朵云 + 黑脸）
-        for (dx, dy, r) in [(CGFloat(-0.16), CGFloat(0.0), CGFloat(0.2)), (0.05, 0.06, 0.22), (0.18, -0.02, 0.17), (-0.02, -0.1, 0.18)] {
-            rgb(1, 0.96, 0.75).setFill()
-            NSBezierPath(ovalIn: NSRect(x: cc.x + dx * q - r * q / 2, y: cc.y + dy * q - r * q / 2, width: r * q, height: r * q)).fill()
-        }
-        rgb(0.72, 0.42, 0.05).setFill()
-        NSBezierPath(ovalIn: NSRect(x: cc.x + 0.22 * q, y: cc.y - 0.02 * q, width: 0.12 * q, height: 0.1 * q)).fill()
-        let shine = NSBezierPath()
-        shine.appendArc(withCenter: cc, radius: rad * 0.82, startAngle: 110, endAngle: 160)
-        shine.lineWidth = max(0.8, q * 0.07)
-        shine.lineCapStyle = .round
-        NSColor(white: 1, alpha: 0.75).setStroke()
-        shine.stroke()
-        o.lineWidth = max(1, q * 0.08)
-        inkBrown.setStroke()
-        o.stroke()
-    }
-    im.draw(in: NSRect(x: c.x - im.size.width / 2, y: c.y - im.size.height / 2, width: im.size.width, height: im.size.height),
-            from: .zero, operation: .sourceOver, fraction: alpha)
+func paperChip(_ r: NSRect, seed: Int = 0) {
+    let outline = wobblyPath(r, radius: min(5, r.height / 2), amp: 0.20, seed: seed)
+    PastureUI.paper.setFill()
+    outline.fill()
+    inkStroke(outline, PastureUI.ink.withAlphaComponent(0.25), 0.75)
+}
+
+func drawCoinArt(_ center: NSPoint, size: CGFloat, alpha: CGFloat = 1) {
+    GameIcons.draw("🪙", in: NSRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size), alpha: alpha)
 }
 
 /// 手绘进度条外框
@@ -356,43 +307,26 @@ func inkBarOutline(_ r: NSRect, dark: Bool = false) {
     inkStroke(p, dark ? rgb(0.06, 0.04, 0.02) : inkBrown, 1.2)
 }
 
-// MARK: - 财富窗口的木地板背景
+// MARK: - 财富庄园桌面
 func plankBackground(_ r: NSRect) {
     let w = r.width.rounded(), h = r.height.rounded()
-    let im = UIArt.cached("planks|\(Int(w))x\(Int(h))", NSSize(width: w, height: h)) {
-        NSGradient(colors: [rgb(0.30, 0.19, 0.09), rgb(0.11, 0.065, 0.03)])?.draw(in: NSRect(x: 0, y: 0, width: w, height: h), angle: -90)
-        let ph: CGFloat = 54
-        var y: CGFloat = 0
-        var k = 0
+    let image = UIArt.cached("planks|\(Int(w))x\(Int(h))", NSSize(width: w, height: h)) {
+        let box = NSRect(x: 0, y: 0, width: w, height: h)
+        NSGradient(colors: [rgb(0.244, 0.183, 0.146), rgb(0.149, 0.120, 0.098)])?.draw(in: box, angle: -90)
+        let seams = NSBezierPath()
+        let grain = NSBezierPath()
+        var y: CGFloat = 32
         while y < h {
-            NSColor(white: 0, alpha: 0.3).setFill()
-            NSRect(x: 0, y: y, width: w, height: 1.5).fill(using: .sourceOver)
-            NSColor(white: 1, alpha: 0.04).setFill()
-            NSRect(x: 0, y: y + 1.5, width: w, height: 1).fill(using: .sourceOver)
-            // 每块木板错开的接缝
-            let off = CGFloat((k * 173) % 400)
-            var x = off
-            while x < w {
-                NSColor(white: 0, alpha: 0.22).setFill()
-                NSRect(x: x, y: y, width: 1.2, height: ph).fill(using: .sourceOver)
-                x += 400
-            }
-            for j in 0..<10 {
-                let gy = y + 4 + CGFloat(j) * 5
-                let g = NSBezierPath()
-                g.move(to: NSPoint(x: 0, y: gy))
-                var gx: CGFloat = 0
-                while gx < w {
-                    gx += 20
-                    g.line(to: NSPoint(x: gx, y: gy + 1.2 * sin(gx * 0.02 + CGFloat(j + k * 3))))
-                }
-                g.lineWidth = 0.7
-                NSColor(white: 0, alpha: 0.06).setStroke()
-                g.stroke()
-            }
-            y += ph
-            k += 1
+            seams.move(to: NSPoint(x: 0, y: y))
+            seams.line(to: NSPoint(x: w, y: y))
+            let yy = y + 15
+            grain.move(to: NSPoint(x: 0, y: yy))
+            grain.curve(to: NSPoint(x: w, y: yy + 3), controlPoint1: NSPoint(x: w * 0.42, y: yy + 7),
+                        controlPoint2: NSPoint(x: w * 0.67, y: yy - 6))
+            y += 75
         }
+        inkStroke(seams, NSColor.black.withAlphaComponent(0.14), 1)
+        inkStroke(grain, PastureUI.cream.withAlphaComponent(0.04), 0.8)
     }
-    im.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1)
+    image.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1)
 }

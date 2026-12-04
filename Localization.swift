@@ -39,6 +39,7 @@ enum Lang: String, CaseIterable {
 
     /// 启动时：玩家在游戏里选过语言，就让系统也按这个语言对待本应用；没选过就跟着 Mac 系统语言
     static func syncOnLaunch() {
+        if StoreShotsCLI.on { return }   // 截图脚本临时指定的语言，不写进玩家的设置
         if UserDefaults.standard.string(forKey: key) != nil { syncAppleLanguages(current) }
     }
 

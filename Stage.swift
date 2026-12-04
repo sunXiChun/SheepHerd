@@ -628,24 +628,50 @@ extension WealthView {
     func drawFastTrack(_ g: Game, _ r: NSRect) {
         let on = g.s.fastTrack
         card(r, on ? lz("🚀 快车道 · 已跳出放羊圈") : lz("🐑 放羊圈 · 还在靠干活过日子"))
-        let x = r.minX + 14
+        let x = r.minX + 14, right = r.maxX - 14, w = right - x
+        let green = rgb(0.55, 0.95, 0.45), red = rgb(1, 0.58, 0.48), amber = rgb(1, 0.72, 0.35)
+        let muted = NSColor(white: 1, alpha: 0.55)
+
+        // 一行「标签 …… 数值」：标签靠左（浅色），数值靠右（亮色），中间留白
+        func row(_ label: String, _ value: String, y: CGFloat, from lx: CGFloat, color: NSColor, size: CGFloat = 11) {
+            let lf = gameFont(10.5, .semibold)
+            let lw = ceil(GameIcons.textSize(label, with: [.font: lf]).width)
+            GameIcons.drawText(label, at: NSPoint(x: lx, y: y), with: [.font: lf, .foregroundColor: muted])
+            hudText(value, x: right, y: y, maxW: right - lx - lw - 10, size: size, color: color, right: true,
+                    minScale: 0.75) { gameMono($0, .bold) }
+        }
+
+        // ① 大号百分比 + 右边两行：被动收入 / 支出（数值右对齐，位置跟着百分比的实际宽度走）
         let pct = Int((g.freedom * 100).rounded())
-        txt("\(pct)%", x, r.maxY - 76, 30, on ? rgb(0.5, 0.85, 1) : NSColor(white: 1, alpha: 0.85), weight: .heavy, mono: true)
-        txt(lz("被动收入 +{0}/时", rateStr(g.passivePerHour)), x + 96, r.maxY - 52, 11.5, rgb(0.55, 0.95, 0.45), weight: .bold)
-        txt(lz("÷ 支出 {0}/时", rateStr(g.expensePerHour)), x + 96, r.maxY - 70, 11.5, rgb(1, 0.58, 0.48), weight: .bold)
-        lifeMeter(NSRect(x: x, y: r.maxY - 96, width: r.width - 28, height: 10), min(100, g.freedom * 100), rgb(0.45, 0.88, 1), rgb(0.2, 0.55, 0.95))
-        // 衰退压力测试：决定什么时候花钱实现梦想
-        let w = r.width - 28
-        var y = r.maxY - 118
+        let pf = gameMono(28, .heavy)
+        let pctS = "\(pct)%"
+        let pw = ceil(GameIcons.textSize(pctS, with: [.font: pf]).width)
+        let heroMid = r.maxY - 58
+        GameIcons.drawText(pctS, at: NSPoint(x: x, y: heroMid + pf.descender - pf.capHeight / 2),   // 数字的视觉中线对准 heroMid
+                           with: [.font: pf, .foregroundColor: on ? rgb(0.5, 0.85, 1) : NSColor(white: 1, alpha: 0.85)])
+        let cx = x + pw + 16
+        row(lz("被动收入"), lz("+{0}/时", rateStr(g.passivePerHour)), y: heroMid + 2, from: cx, color: green)
+        row(lz("支出"), lz("-{0}/时", rateStr(g.expensePerHour)), y: heroMid - 16, from: cx, color: red)
+
+        // ② 财务自由进度条
+        lifeMeter(NSRect(x: x, y: r.maxY - 90, width: w, height: 10), min(100, g.freedom * 100), rgb(0.45, 0.88, 1), rgb(0.2, 0.55, 0.95))
+
+        // ③ 衰退压力测试 / 现金流：和上面一样的「标签 …… 数值」两行，中间一条细分隔线
+        var y = r.maxY - 104
+        NSColor(white: 1, alpha: 0.08).setFill()
+        NSRect(x: x, y: y, width: w, height: 1).fill()
+        y -= 18
         let sf = g.stressFreedom
         let ok = sf >= 1
         let ep = g.s.econPhase
-        hudText(lz("📉 衰退压力测试：被动 +{0}/时 · 自由 {1}%", rateStr(g.stressPassivePerHour), Int((sf * 100).rounded())), x: x, y: y, maxW: w, size: 11,
-                color: ok ? rgb(0.55, 0.95, 0.45) : rgb(1, 0.72, 0.35)) { gameFont($0, .bold) }
+        row(lz("📉 衰退压力测试"), lz("自由 {0}%", Int((sf * 100).rounded())) + " · " + lz("被动 +{0}/时", rateStr(g.stressPassivePerHour)),
+            y: y, from: x, color: ok ? green : amber, size: 10.5)
         y -= 17
-        hudText(lz("🛡 现金流：{0} · 高风险产业占 {1}% · 经济 {2} {3}", g.stabilityLabel, Int((g.volatileShare * 100).rounded()), Econ.phaseIcon(ep), Econ.phaseName(ep)),
-                x: x, y: y, maxW: w, size: 10.5, color: NSColor(white: 1, alpha: 0.75)) { gameFont($0, .semibold) }
-        y -= 17
+        row(lz("🛡 现金流"), g.stabilityLabel + " · " + lz("高风险 {0}%", Int((g.volatileShare * 100).rounded()))
+                + " · " + Econ.phaseIcon(ep) + " " + Econ.phaseName(ep),
+            y: y, from: x, color: NSColor(white: 1, alpha: 0.8), size: 10.5)
+
+        // ④ 一句建议：放得下才画
         let note: String
         if on && g.s.ftGrace > 0 {
             note = lz("⏳ 快车道告急：{0} 分钟内被动收入回到 95% 才能保住", Int(ceil(g.s.ftGrace / 60)))
@@ -654,9 +680,10 @@ extension WealthView {
         } else {
             note = lz("还差 {0}/时 被动收入：买产业、把房子租出去、降低开销", rateStr(max(0, g.expensePerHour - g.passivePerHour)))
         }
-        if y > r.minY + 6 {
-            para(note, NSRect(x: x, y: r.minY + 6, width: w, height: max(10, y + 14 - (r.minY + 6))), 10.5,
-                 g.s.ftGrace > 0 ? rgb(1, 0.72, 0.35) : NSColor(white: 1, alpha: 0.62))
+        y -= 8
+        if y - (r.minY + 8) >= 14 {
+            para(note, NSRect(x: x, y: r.minY + 8, width: w, height: y - (r.minY + 8)), 10.5,
+                 g.s.ftGrace > 0 ? amber : NSColor(white: 1, alpha: 0.6))
         }
     }
 

@@ -75,7 +75,7 @@ fileprivate func shText(_ s: String, _ r: NSRect, _ f: NSFont, _ c: NSColor, _ a
     ps.alignment = align
     ps.lineBreakMode = wrap ? .byWordWrapping : .byTruncatingTail
     if wrap { ps.lineSpacing = 4 }
-    let a = NSAttributedString(string: s, attributes: [.font: f, .foregroundColor: c, .paragraphStyle: ps])
+    let a = gameAttributedText(s, attributes: [.font: f, .foregroundColor: c, .paragraphStyle: ps])
     var rr = r
     if vcenter {
         let b = a.boundingRect(with: NSSize(width: r.width, height: 2000), options: [.usesLineFragmentOrigin, .usesFontLeading])
@@ -90,7 +90,7 @@ func makeShareMenu(target: AnyObject, action: Selector) -> NSMenu {
     let m = NSMenu()
     m.autoenablesItems = false
     func item(_ title: String, _ tag: Int) {
-        let it = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        let it = gameMenuItem(title, action: action)
         it.target = target
         it.tag = tag
         m.addItem(it)
@@ -214,7 +214,7 @@ extension Game {
         let bizTitle = items.isEmpty ? lz("🏪 我的产业") : lz("🏪 我的产业 · 被动收入 +{0}/时", rateStr(passivePerHour))
         let noBiz = lz("还没有产业：每一枚金币都靠剪毛卖羊换来")
         return rasterize(Share.size) {
-            let brown = rgb(0.35, 0.2, 0.05)
+            let brown = PastureUI.ink
             plankBackground(NSRect(x: 0, y: 0, width: W, height: H))
             parchment(NSRect(x: 30, y: 30, width: W - 60, height: H - 60), radius: 28)
             shText(lz("🐑 放羊 · 我的草原人生"), NSRect(x: 60, y: H - 118, width: W - 120, height: 58), handFont(42), brown)
@@ -251,9 +251,10 @@ extension Game {
             // 画面角上的印章：一句话标题
             let stamp = NSRect(x: shotR.minX + 18, y: shotR.minY - 26, width: min(shotR.width - 36, 640), height: 52)
             let sp = wobblyPath(stamp, radius: 12, amp: 0.8, seed: 13)
-            NSGradient(colors: [rgb(0.47, 0.82, 0.34), rgb(0.24, 0.56, 0.16)])?.draw(in: sp, angle: -90)
-            inkStroke(sp, rgb(0.1, 0.28, 0.06), 2.2)
-            inkText(headline, center: NSPoint(x: stamp.midX, y: stamp.midY), font: handFont(25), color: .white, outline: rgb(0.1, 0.28, 0.06))
+            NSGradient(colors: [rgb(0.36, 0.49, 0.26), rgb(0.25, 0.37, 0.20)])?.draw(in: sp, angle: -90)
+            inkStroke(sp, PastureUI.fieldShadow, 2)
+            let (headlineText, headlineFont, _) = hudFit(headline, stamp.width - 24, size: 25) { handFont($0) }
+            inkText(headlineText, center: NSPoint(x: stamp.midX, y: stamp.midY), font: headlineFont, color: PastureUI.cream, outline: nil)
 
             // ② 产业
             let rows = items.isEmpty ? 0 : (items.count + 3) / 4
@@ -284,8 +285,8 @@ extension Game {
             // ③ 一句人生感悟
             let insR = NSRect(x: 60, y: 140, width: W - 120, height: 150)
             let ip = wobblyPath(insR, radius: 18, amp: 1, seed: 3)
-            NSGradient(colors: [rgb(1, 0.92, 0.55), rgb(0.96, 0.7, 0.25)])?.draw(in: ip, angle: -90)
-            inkStroke(ip, inkBrown, 2.5)
+            NSGradient(colors: [PastureUI.cream, PastureUI.honey])?.draw(in: ip, angle: -90)
+            inkStroke(ip, PastureUI.ink, 2)
             shText(lz("💡 人生感悟"), NSRect(x: insR.minX + 24, y: insR.maxY - 40, width: 300, height: 28), gameFont(18, .heavy), rgb(0.45, 0.24, 0.03), .left)
             shText(lz("「{0}」", insight), NSRect(x: insR.minX + 30, y: insR.minY + 14, width: insR.width - 60, height: insR.height - 54), handFont(32),
                    rgb(0.3, 0.15, 0.02), .center, wrap: true, vcenter: true)
@@ -503,18 +504,12 @@ final class ShareDragView: NSView, NSDraggingSource {
         sh.set()
         parchment(r, radius: 14)
         NSGraphicsContext.restoreGraphicsState()
-        let brown = rgb(0.35, 0.2, 0.05)
+        let brown = PastureUI.ink
 
         // 标题 + ✕
         hudText(lz("📤 分享到 {0}", platform), x: r.minX + 12, y: r.maxY - 27, maxW: r.width - 48, size: 13.5, color: brown) { handFont($0) }
         closeRect = NSRect(x: r.maxX - 30, y: r.maxY - 30, width: 22, height: 22)
-        let cp = wobblyPath(closeRect, radius: 11, amp: 0.4, seed: 9)
-        rgb(0.85, 0.55, 0.2).setFill()
-        cp.fill()
-        inkStroke(cp, inkBrown, 1.5)
-        let xa: [NSAttributedString.Key: Any] = [.font: gameFont(12, .heavy), .foregroundColor: NSColor.white]
-        let xs = ("✕" as NSString).size(withAttributes: xa)
-        ("✕" as NSString).draw(at: NSPoint(x: closeRect.midX - xs.width / 2, y: closeRect.midY - xs.height / 2), withAttributes: xa)
+        iconButton("✕", in: closeRect, accent: PastureUI.honey)
 
         // 分享图
         let iw = r.width - 32
@@ -525,7 +520,7 @@ final class ShareDragView: NSView, NSDraggingSource {
         ip.addClip()
         image.draw(in: imgRect, from: .zero, operation: .sourceOver, fraction: dragging ? 0.5 : 1)
         NSGraphicsContext.restoreGraphicsState()
-        inkStroke(ip, hover ? rgb(0.9, 0.5, 0.1) : inkBrown, hover ? 3 : 1.6)
+        inkStroke(ip, hover ? PastureUI.honey : PastureUI.ink, hover ? 3 : 1.6)
 
         // 说明
         let line1 = dropped ? lz("✅ 放进去了！可以发帖了") : lz("✋ 按住图片，拖进发帖框")
@@ -612,8 +607,8 @@ enum ShareDrag {
 extension WealthView {
     func drawShareButton(_ g: Game, _ r: NSRect) {
         shareBtnRect = r
-        let face = inkButton(r, top: rgb(0.45, 0.72, 1), bottom: rgb(0.22, 0.45, 0.85), edge: rgb(0.1, 0.22, 0.5), seed: 61)
-        inkText(lz("📤 分享"), center: NSPoint(x: face.midX, y: face.midY), font: handFont(14), color: .white, outline: rgb(0.1, 0.22, 0.5))
+        let face = inkButton(r, top: rgb(0.81, 0.90, 0.86), bottom: rgb(0.58, 0.73, 0.68), edge: PastureUI.ink, seed: 61)
+        inkText(lz("📤 分享"), center: NSPoint(x: face.midX, y: face.midY), font: handFont(14), color: PastureUI.ink, outline: nil)
     }
 
     func showShareMenu() {

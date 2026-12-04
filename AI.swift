@@ -356,8 +356,8 @@ enum AIPrompt {
         execution: valid actions, every wolf chased in time, every choice card answered, well-formed replies (20).
 
         RULES
-        - 1 game year = 3600 game seconds. Expenses accrue every hour; at year end the bill is paid from cash. If cash is short, adult sheep are fire-sold at 70%, \
-        then shares, then businesses at 50%; if still short you go bankrupt. Keep cash above money.projectedYearEndBill.
+        - 1 game year = 3600 game seconds. Expenses accrue every hour; at year end the bill is paid from cash. If cash is short you are forced to take a loan-shark loan (30%/yr, due in 2 years); \
+        if the shark limit is used up, adult sheep are fire-sold at 70%, then shares, then businesses at 50%; if still short you go bankrupt. Keep cash above money.projectedYearEndBill.
         - Wolf: when wolf.active is true, drive_wolf at once, otherwise it eats a sheep every few seconds.
         - Lambs grow into adults. Adults grow wool (shear for cash) and can be sold (price x sheep price index; x1.5 while the market is open). \
         Each sheep costs upkeep. In winter (or drought) sheep need hay or they starve: buy_hay before it runs out.
@@ -1166,18 +1166,7 @@ extension PastureView {
 // MARK: - 财富庄园：🤖 AI 经理 页
 extension WealthView {
     func aiChip(_ r: NSRect, _ label: String, on: Bool, enabled: Bool = true, act: String) {
-        let p = wobblyPath(r, radius: 8, amp: 0.4, seed: Int(r.minX) * 3 + Int(r.minY))
-        if on {
-            NSGradient(colors: [rgb(1, 0.82, 0.35), rgb(0.92, 0.52, 0.12)])?.draw(in: p, angle: -90)
-            inkStroke(p, rgb(0.08, 0.05, 0.02), 1.4)
-        } else {
-            rgb(0.36, 0.23, 0.11, enabled ? 0.92 : 0.45).setFill()
-            p.fill()
-            inkStroke(p, rgb(0.08, 0.05, 0.02), 1.2)
-        }
-        let (t, f, _) = hudFit(label, r.width - 8, size: 11) { gameFont($0, .heavy) }
-        drawText(t, center: NSPoint(x: r.midX, y: r.midY), size: f.pointSize / langFontScale,
-                 color: on ? rgb(0.3, 0.16, 0.02) : NSColor(white: 1, alpha: enabled ? 0.9 : 0.4), weight: .heavy)
+        overlayTab(label, in: r, selected: on, enabled: enabled, onPaper: false)
         if enabled { aiHits.append((r, act)) }
     }
 
@@ -1300,14 +1289,22 @@ extension WealthView {
         let x = r.minX + 12, right = r.maxX - 12
         let dim = NSColor(white: 1, alpha: 0.62)
         let lab: CGFloat = 86
-        var y = r.maxY - 56
+        // 先算一共几行，按卡片高度定行距：放得下就 28，放不下就压紧一点（按钮最矮 18）
+        let nRows = mgr.mode == 0 ? 6 : 4
+        let firstTop = r.maxY - 34                      // 第一行按钮的上沿
+        let bottomRoom = r.minY + 10 + 30 + 8 + 16      // 底部「开始」按钮 + 一行说明
+        let step = max(22, min(28, (firstTop - bottomRoom) / CGFloat(nRows)))
+        let chipH = min(22, step - 5)
+        var y = firstTop - chipH
+        var lastBottom = firstTop
         func row(_ label: String, _ items: [(String, Bool, String)], enabled: Bool = true) {
-            hudText(label, x: x, y: y + 4, maxW: lab - 6, size: 11, color: dim) { gameFont($0, .bold) }
+            hudText(label, x: x, y: y + chipH / 2 - 7, maxW: lab - 6, size: 11, color: dim) { gameFont($0, .bold) }
             let w = (right - x - lab - CGFloat(items.count - 1) * 6) / CGFloat(items.count)
             for (k, it) in items.enumerated() {
-                aiChip(NSRect(x: x + lab + CGFloat(k) * (w + 6), y: y, width: w, height: 22), it.0, on: it.1, enabled: enabled, act: it.2)
+                aiChip(NSRect(x: x + lab + CGFloat(k) * (w + 6), y: y, width: w, height: chipH), it.0, on: it.1, enabled: enabled, act: it.2)
             }
-            y -= 28
+            lastBottom = y
+            y -= step
         }
         row(lz("模式"), [(lz("🧪 沙盘评测"), mgr.mode == 0, "mode:0"), (lz("🏡 托管我的农场"), mgr.mode == 1, "mode:1")])
         if mgr.mode == 0 {
@@ -1322,19 +1319,25 @@ extension WealthView {
             df.dateFormat = "M/d HH:mm"
             let s = sc.map { lz("📸 场景：{0} · {1}", $0.name, df.string(from: Date(timeIntervalSince1970: $0.created))) } ?? lz("📸 场景：还没有（开始时用你现在的农场）")
             let bw: CGFloat = 132
-            hudText(s, x: x, y: y + 4, maxW: right - x - bw - 8, size: 10.5, color: dim) { gameFont($0, .semibold) }
-            let sr = NSRect(x: right - bw, y: y, width: bw, height: 22)
+            hudText(s, x: x, y: y + chipH / 2 - 7, maxW: right - x - bw - 8, size: 10.5, color: dim) { gameFont($0, .semibold) }
+            let sr = NSRect(x: right - bw, y: y, width: bw, height: chipH)
             let pend = pendingSell == "ai-scenario" && Date().timeIntervalSince(pendingSellAt) < 3
             bizButton(sr, pend ? lz("再点一次：重设") : lz("用当前农场重设"), enabled: true, style: pend ? 2 : 1)
             aiHits.append((sr, "scenario"))
-            y -= 28
+            lastBottom = y
+            y -= step
         }
         let sel = mgr.models.filter { $0.selected }
         let turns = mgr.mode == 0 ? Int(Double(mgr.years) * Finance.yearLength / mgr.turnSecs) : 0
         let mins = mgr.mode == 0 ? Double(mgr.years) * 60 / mgr.speed + (mgr.waitPause ? Double(turns) * 8 / 60 : 0) : 0
         let est = mgr.mode == 0 ? lz("每个模型约 {0} 回合 · 约 {1} 分钟 · 你的农场会先备份，结束后原样恢复", turns, Int(mins.rounded()))
                                 : lz("它会真的买卖你农场里的东西，结果不能撤销；随时可以停止收回")
-        para(est, NSRect(x: x, y: r.minY + 44, width: right - x, height: max(10, y + 18 - (r.minY + 44))), 10.5, dim)
+        // 说明只占一行，夹在最后一行和「开始」按钮中间；太长先缩小再截断，实在没地方就不画
+        let estY = r.minY + 10 + 30 + 8
+        if lastBottom - 6 >= estY + 12 {
+            hudText(est, x: x, y: estY, maxW: right - x, size: 10.5,
+                    color: mgr.mode == 0 ? dim : rgb(1, 0.72, 0.35), minScale: 0.8) { gameFont($0, .semibold) }
+        }
         let br = NSRect(x: x, y: r.minY + 10, width: right - x, height: 30)
         let title = sel.isEmpty ? lz("先在左边勾选模型")
             : (mgr.mode == 0 ? lz("▶ 开始评测 {0} 个模型", sel.count) : lz("▶ 让 {0} 接管我的农场", sel[0].model))
@@ -1468,7 +1471,11 @@ final class AIModelForm: NSObject {
         hadKey = m.map { !KeyStore.get($0.id).isEmpty } ?? false
         super.init()
         let presets = AIPresets.all
-        for p in presets { vendorPop.addItem(withTitle: p.icon + " " + p.vendor) }
+        for p in presets {
+            let image = GameIcons.image(p.icon, size: 15)
+            vendorPop.addItem(withTitle: image == nil ? p.icon + " " + p.vendor : p.vendor)
+            vendorPop.lastItem?.image = image
+        }
         vendorPop.target = self
         vendorPop.action = #selector(vendorChanged)
         protoPop.addItems(withTitles: [lz("OpenAI 兼容（/chat/completions）"), lz("Anthropic（/messages）")])
@@ -1476,7 +1483,10 @@ final class AIModelForm: NSObject {
         fetchBtn.bezelStyle = .rounded
         fetchBtn.target = self
         fetchBtn.action = #selector(fetchModels)
-        testBtn.title = lz("🧪 测试连接")
+        let (testIcon, testTitle) = splitIcon(lz("🧪 测试连接"))
+        testBtn.title = testTitle
+        testBtn.image = GameIcons.image(testIcon, size: 15)
+        testBtn.imagePosition = .imageLeading
         testBtn.bezelStyle = .rounded
         testBtn.target = self
         testBtn.action = #selector(testConnection)
@@ -1562,8 +1572,18 @@ final class AIModelForm: NSObject {
                              proto: max(0, protoPop.indexOfSelectedItem), selected: selected)
     }
 
+    private func showStatus(_ text: String) {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        status.attributedStringValue = gameAttributedText(text, attributes: [
+            .font: status.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .paragraphStyle: style,
+        ])
+    }
+
     @objc func fetchModels() {
-        status.stringValue = lz("正在获取…")
+        showStatus(lz("正在获取…"))
         AIClient.listModels(config(), key: key()) { [weak self] ids, err in
             guard let self = self else { return }
             if let ids = ids, !ids.isEmpty {
@@ -1571,26 +1591,26 @@ final class AIModelForm: NSObject {
                 self.modelBox.removeAllItems()
                 self.modelBox.addItems(withObjectValues: sorted)
                 if self.modelBox.stringValue.isEmpty { self.modelBox.stringValue = sorted[0] }
-                self.status.stringValue = lz("✅ 找到 {0} 个模型，点下拉箭头选", ids.count)
+                self.showStatus(lz("✅ 找到 {0} 个模型，点下拉箭头选", ids.count))
             } else {
-                self.status.stringValue = "⚠️ " + (err ?? lz("没有拿到模型列表，可以直接手填模型名"))
+                self.showStatus("⚠️ " + (err ?? lz("没有拿到模型列表，可以直接手填模型名")))
             }
         }
     }
 
     @objc func testConnection() {
         let cfg = config()
-        guard !cfg.model.isEmpty else { status.stringValue = lz("⚠️ 先填模型名"); return }
-        status.stringValue = lz("正在测试…")
+        guard !cfg.model.isEmpty else { showStatus(lz("⚠️ 先填模型名")); return }
+        showStatus(lz("正在测试…"))
         let t0 = Date()
         AIClient.chat(cfg, key: key(), system: "Reply with JSON only.", user: "Reply exactly with {\"ok\":true}") { [weak self] reply, err in
             guard let self = self else { return }
             if let r = reply {
                 let ok = AIParse.json(r.text) != nil
-                self.status.stringValue = (ok ? "✅ " : "⚠️ ") + lz("连通了 · {0} 秒 · 回复：{1}", String(format: "%.1f", Date().timeIntervalSince(t0)),
-                                                                      String(r.text.replacingOccurrences(of: "\n", with: " ").prefix(40)))
+                self.showStatus((ok ? "✅ " : "⚠️ ") + lz("连通了 · {0} 秒 · 回复：{1}", String(format: "%.1f", Date().timeIntervalSince(t0)),
+                                                        String(r.text.replacingOccurrences(of: "\n", with: " ").prefix(40))))
             } else {
-                self.status.stringValue = "⚠️ " + (err ?? "")
+                self.showStatus("⚠️ " + (err ?? ""))
             }
         }
     }
@@ -1603,14 +1623,11 @@ extension AppDelegate {
         mgr.onEditModel = { [weak self] id in self?.aiEditModel(id) }
         mgr.onStart = { [weak self] in self?.aiStart() }
         mgr.onShowRuns = { [weak self] key in self?.aiShowRuns(key) }
-        mgr.onBatchDone = { [weak self] in self?.aiBatchDone() }
+        mgr.onBatchDone = { [weak self] in self?.showWealth(tab: 9) }
         mgr.recoverIfNeeded()
     }
 
-    @objc func openAITab() {
-        AutoCollapse.aiReportPending = false
-        showWealth(tab: 9)
-    }
+    @objc func openAITab() { showWealth(tab: 9) }
 
     /// AI 经理人在经营时，玩家只能看
     func aiBlocked() -> Bool {
@@ -1626,7 +1643,8 @@ extension AppDelegate {
         let form = AIModelForm(old)
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
-        a.messageText = old == nil ? lz("🤖 添加大模型") : lz("🤖 编辑大模型")
+        a.icon = GameIcons.image("🤖", size: 48)
+        a.messageText = splitIcon(old == nil ? lz("🤖 添加大模型") : lz("🤖 编辑大模型")).1
         a.informativeText = lz("选厂商会自动填好接口地址。API Key 只存在这台 Mac 的钥匙串里。\n大多数厂商用 OpenAI 兼容接口；Claude 用 Anthropic 接口。")
         a.accessoryView = form.view
         a.addButton(withTitle: lz("保存"))
@@ -1658,7 +1676,8 @@ extension AppDelegate {
         NSApp.activate(ignoringOtherApps: true)
         if !UserDefaults.standard.bool(forKey: AIManager.K.consent) {
             let a = NSAlert()
-            a.messageText = lz("🤖 让 AI 经理人进来之前")
+            a.icon = GameIcons.image("🤖", size: 48)
+            a.messageText = splitIcon(lz("🤖 让 AI 经理人进来之前")).1
             a.informativeText = lz("• 每个回合，游戏会把农场状态（金币、羊、产业、抉择卡等游戏数据，不含任何个人信息）发给你配置的模型服务商，并用你的 API Key 调用它；费用按对方的价格从你的账户扣。")
                 + "\n" + lz("• 游戏开发者收不到这些数据，也看不到你的 API Key：Key 只存在这台 Mac 的钥匙串里。")
                 + "\n" + lz("• 沙盘评测不会动你自己的农场：开始前备份，结束后原样恢复。")
@@ -1669,6 +1688,7 @@ extension AppDelegate {
         }
         if mgr.mode == 1 {
             let a = NSAlert()
+            a.icon = GameIcons.image("🤖", size: 48)
             a.messageText = lz("让 {0} 接管你的农场？", sel[0].model)
             a.informativeText = lz("它会真的买卖你农场里的东西，结果不能撤销。在「🤖 AI 经理」页可以随时收回。")
             a.addButton(withTitle: lz("接管"))
